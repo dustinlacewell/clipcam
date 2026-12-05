@@ -61,7 +61,7 @@ section[id] { scroll-margin-top: 1.5rem; }
   border-bottom: 1px solid #2d3236;
   background: #15171a;
 }
-.nav, .footer {
+.nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -201,8 +201,7 @@ h1 span {
 .feature-list .icon { color: var(--accent); }
 
 .site-footer { margin-top: clamp(2rem, 5vw, 3.5rem); border-top: 1px solid #2e373c; }
-.footer { padding-block: 1.4rem; color: var(--muted); font-size: .875rem; }
-.footer .brand { font-size: 1rem; }
+.footer { padding-block: 1.4rem; color: var(--muted); font-size: .875rem; text-align: right; }
 
 @media (max-width: 40rem) {
   .download-section { grid-template-columns: 1fr; }
