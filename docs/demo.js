@@ -1,5 +1,5 @@
 import { mountImageDemo } from "./image-demo.js";
-import { mountVideoDemo } from "./video-demo.js";
+import { mountVideoDemo } from "./video-demo.js?v=0.1.2";
 
 const demo = document.querySelector("[data-demo]");
 const clip = demo.querySelector("#clip-demo");
