@@ -147,10 +147,12 @@ h1 span {
   line-height: 1.55;
   text-wrap: balance;
 }
-.hero-actions {
+.hero-actions, .setup-downloads {
   display: flex;
-  justify-content: center;
   gap: .65rem;
+}
+.hero-actions {
+  justify-content: center;
   margin-top: 1.65rem;
 }
 .button {
@@ -227,12 +229,7 @@ kbd { color: #d0e7ee; font: .875em var(--mono); white-space: nowrap; }
   border-radius: .85rem;
   background: radial-gradient(ellipse at 0% 0%, #263c43, #1b2226 70%);
 }
-.setup-downloads {
-  display: grid;
-  justify-items: start;
-  gap: .65rem;
-  margin-top: 1.15rem;
-}
+.setup-downloads { margin-top: 1.15rem; }
 .setup-steps { color: var(--muted); line-height: 1.55; }
 .setup-steps p + p { margin-top: .7rem; }
 .setup-steps code { color: #d8ebef; font: .875em/1.6 var(--mono); }
@@ -254,12 +251,11 @@ kbd { color: #d0e7ee; font: .875em var(--mono); white-space: nowrap; }
 
 @media (max-width: 33rem) {
   .feature-grid { grid-template-columns: 1fr; }
-  .hero-actions .button { padding-inline: .7rem; }
+  :is(.hero-actions, .setup-downloads) .button { padding-inline: .7rem; }
   .nav-github .icon { display: none; }
 }
 
 @media (max-width: 21rem) {
-  .hero-actions { display: grid; justify-content: stretch; }
   .nav-github { padding-inline: .45rem; }
 }
 
