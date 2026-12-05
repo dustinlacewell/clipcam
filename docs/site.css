@@ -176,8 +176,8 @@ h1 span {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
-  gap: clamp(1.5rem, 5vw, 4rem);
-  max-width: 62rem;
+  gap: 1.5rem 2rem;
+  max-width: 35rem;
   margin: clamp(1.75rem, 4vw, 2.75rem) auto 0;
 }
 .download-section h2 {
