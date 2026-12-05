@@ -1,15 +1,16 @@
-const minimumSelection = 0.3;
+const minimumSelection = 0.05;
 
-function formatTime(seconds) {
-  const tenths = Math.round(seconds * 10);
-  const minutes = Math.floor(tenths / 600);
-  const wholeSeconds = Math.floor(tenths / 10) % 60;
-  return `${minutes}:${String(wholeSeconds).padStart(2, "0")}.${tenths % 10}`;
+function formatTime(seconds, precise = false) {
+  const hundredths = Math.round(seconds * 100);
+  const minutes = Math.floor(hundredths / 6000);
+  const wholeSeconds = Math.floor(hundredths / 100) % 60;
+  const clock = `${minutes}:${String(wholeSeconds).padStart(2, "0")}`;
+  return precise ? `${clock}.${String(hundredths % 100).padStart(2, "0")}` : clock;
 }
 
 export function mountVideoDemo(panel) {
   const video = panel.querySelector("video");
-  const controls = panel.querySelector(".video-controls");
+  const controls = panel.querySelector(".review-controls");
   const timeline = panel.querySelector(".timeline");
   const scrub = panel.querySelector(".scrub");
   const startHandle = panel.querySelector(".trim-start");
@@ -28,8 +29,8 @@ export function mountVideoDemo(panel) {
 
   function showPlayhead(time = video.currentTime) {
     scrub.value = String(time);
-    scrub.style.setProperty("--progress", `${time / video.duration * 100}%`);
-    scrub.setAttribute("aria-valuetext", formatTime(time));
+    timeline.style.setProperty("--progress", `${time / video.duration * 100}%`);
+    scrub.setAttribute("aria-valuetext", formatTime(time, true));
     currentLabel.textContent = formatTime(time);
   }
 
@@ -38,9 +39,9 @@ export function mountVideoDemo(panel) {
     const end = endHandle.valueAsNumber;
     timeline.style.setProperty("--start", `${start / video.duration * 100}%`);
     timeline.style.setProperty("--end", `${end / video.duration * 100}%`);
-    startHandle.setAttribute("aria-valuetext", formatTime(start));
-    endHandle.setAttribute("aria-valuetext", formatTime(end));
-    selectionLabel.textContent = `${(end - start).toFixed(1)} s selected`;
+    startHandle.setAttribute("aria-valuetext", formatTime(start, true));
+    endHandle.setAttribute("aria-valuetext", formatTime(end, true));
+    selectionLabel.textContent = `${formatTime(start, true)} – ${formatTime(end, true)}`;
   }
 
   function setTrimPoint(handle, boundary) {
@@ -48,14 +49,14 @@ export function mountVideoDemo(panel) {
     const time = boundary === "start"
       ? Math.min(handle.valueAsNumber, endHandle.valueAsNumber - minimumSelection)
       : Math.max(handle.valueAsNumber, startHandle.valueAsNumber + minimumSelection);
-    handle.value = time.toFixed(1);
+    handle.value = time.toFixed(2);
     showSelection();
     seek(handle.valueAsNumber);
   }
 
   function showPlayButton() {
     const playing = !video.paused && !video.ended;
-    const label = playing ? "Pause" : "Play selection";
+    const label = playing ? "Pause" : "Play";
     play.setAttribute("aria-label", label);
     play.title = label;
     playIcon.setAttribute("href", playing ? "#i-pause" : "#i-play");
@@ -66,18 +67,13 @@ export function mountVideoDemo(panel) {
     for (const slider of [scrub, startHandle, endHandle]) {
       slider.max = String(video.duration);
     }
-    startHandle.value = (video.duration / 6).toFixed(1);
-    endHandle.value = (video.duration * 5 / 6).toFixed(1);
+    startHandle.value = "0";
+    endHandle.value = String(video.duration);
     durationLabel.textContent = formatTime(video.duration);
     video.controls = false;
     showSelection();
-    seek(startHandle.valueAsNumber);
+    showPlayhead();
     controls.hidden = false;
-  }
-
-  function showError(text) {
-    message.textContent = text;
-    message.hidden = false;
   }
 
   play.addEventListener("click", async () => {
@@ -91,9 +87,9 @@ export function mountVideoDemo(panel) {
     }
     try {
       await video.play();
-      message.hidden = true;
+      message.textContent = "";
     } catch (error) {
-      if (error.name !== "AbortError") showError("The sample video could not play.");
+      if (error.name !== "AbortError") message.textContent = "Could not play the sample.";
     }
   });
 
@@ -116,12 +112,14 @@ export function mountVideoDemo(panel) {
   video.addEventListener("play", showPlayButton);
   video.addEventListener("pause", showPlayButton);
   video.addEventListener("ended", showPlayButton);
-  video.addEventListener("error", () => {
-    controls.hidden = true;
-    showError("The sample video could not load.");
-  });
 
-  if (video.error) showError("The sample video could not load.");
+  function showLoadError() {
+    controls.hidden = true;
+    message.textContent = "Could not load the sample.";
+  }
+
+  video.addEventListener("error", showLoadError);
+  if (video.error) showLoadError();
   else if (video.readyState >= 1) prepare();
   else video.addEventListener("loadedmetadata", prepare, { once: true });
 
