@@ -7,6 +7,12 @@ A Windows 11 tray app for capturing a region, window, or screen. ClipCam puts **
 
 Find the original recordings and compressed exports in `%LOCALAPPDATA%\ClipCam\Captures`.
 
+## Download and run
+
+Get `ClipCam-windows-x64.zip` from [GitHub Releases](https://github.com/dustinlacewell/clipcam/releases). Extract the ZIP and run `ClipCam.exe` on Windows 11.
+
+For video recording and export, install a full FFmpeg build and put `ffmpeg.exe` and `ffprobe.exe` on `PATH`.
+
 ## Build and run
 
 Install Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. Put a full FFmpeg build with `ffmpeg.exe` and `ffprobe.exe` on `PATH`.
@@ -15,3 +21,9 @@ Install Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. Put
 .\build.ps1
 .\build\Release\ClipCam.exe
 ```
+
+## Build a release
+
+Push a version tag such as `v1.0.0`. The Release workflow builds the ZIP and adds it to a draft on GitHub. Open the draft to review and publish it.
+
+Run the workflow manually to build a ZIP you can download from the Actions run.

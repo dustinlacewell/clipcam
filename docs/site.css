@@ -78,15 +78,7 @@ section[id] { scroll-margin-top: 1.5rem; }
   letter-spacing: -.035em;
 }
 .brand img { border: 1px solid #3e4f58; border-radius: 50%; }
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: clamp(.75rem, 2.5vw, 1.65rem);
-  color: var(--muted);
-  font-size: .875rem;
-  font-weight: 600;
-}
-.nav-links a:hover, .footer a:hover { color: var(--bright); }
+.nav-github:hover, .footer a:hover { color: var(--bright); }
 .nav-github {
   display: inline-flex;
   align-items: center;
@@ -95,6 +87,8 @@ section[id] { scroll-margin-top: 1.5rem; }
   border: 1px solid var(--edge);
   border-radius: .5rem;
   color: var(--text);
+  font-size: .875rem;
+  font-weight: 600;
 }
 .nav-github .icon { width: .95rem; height: .95rem; }
 
@@ -262,7 +256,6 @@ kbd { color: #d0e7ee; font: .875em var(--mono); white-space: nowrap; }
 
 @media (max-width: 21rem) {
   .hero-actions { display: grid; justify-content: stretch; }
-  .nav-links { gap: .5rem; }
   .nav-github { padding-inline: .45rem; }
 }
 
