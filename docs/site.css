@@ -193,7 +193,7 @@ h1 span {
 }
 .feature-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .8rem;
   margin-top: 2rem;
 }
@@ -249,7 +249,6 @@ kbd { color: #d0e7ee; font: .875em var(--mono); white-space: nowrap; }
 .footer .brand { font-size: 1rem; }
 
 @media (max-width: 48rem) {
-  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-card { grid-template-columns: 1fr; }
 }
 
