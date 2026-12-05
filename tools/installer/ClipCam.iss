@@ -11,6 +11,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 AppMutex=Local\ClipCam.Resident.1
+SetupIconFile={#AddBackslash(SourcePath)}..\..\assets\clipcam.ico
 UninstallDisplayIcon={app}\ClipCam.exe
 OutputBaseFilename=ClipCam-windows-x64-setup
 SourceDir={#PackageDir}
@@ -26,7 +27,7 @@ Source: "Lucide-LICENSE.txt"; DestDir: "{app}"
 Source: "FFmpeg-Licenses\*.txt"; DestDir: "{app}\FFmpeg-Licenses"
 
 [Icons]
-Name: "{userprograms}\ClipCam"; Filename: "{app}\ClipCam.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\ClipCam"; Filename: "{app}\ClipCam.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ClipCam.exe"
 
 [Tasks]
 Name: "startonsignin"; Description: "Start ClipCam when I sign in to Windows"

@@ -1,5 +1,6 @@
 #include "trim.h"
 #include "capture_chrome.h"
+#include "resource.h"
 #include "review_timeline.h"
 #include "review_video.h"
 #include <mfapi.h>
@@ -811,6 +812,7 @@ void ReviewWindow::open(HWND owner, const fs::path& source, double duration) {
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = L"ClipCam.Review";
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(IDI_CLIPCAM));
         return RegisterClassW(&wc);
     }();
     auto data = std::make_unique<Review>();

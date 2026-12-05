@@ -1,4 +1,7 @@
 #include <windows.h>
+#include "resource.h"
+
+IDI_CLIPCAM ICON "../assets/clipcam.ico"
 301 RCDATA "../assets/lucide/LICENSE"
 102 DIALOGEX 0,0,16,16
 STYLE DS_CONTROL | DS_SETFONT | WS_CHILD | WS_CLIPCHILDREN
