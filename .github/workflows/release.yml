@@ -96,21 +96,21 @@ jobs:
 
           $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $startupCommand = "`"$exe`""
-          if ((Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam) -ne $startupCommand) {
+          if ((Get-Item -LiteralPath $startupKey).GetValue('ClipCam') -ne $startupCommand) {
             throw 'Setup did not enable start at sign-in for the new install.'
           }
           Remove-ItemProperty -LiteralPath $startupKey -Name ClipCam
           $update = Start-Process -FilePath out/ClipCam-windows-x64-setup.exe `
             -ArgumentList ($silent + "/DIR=`"$installDirectory`"") -WindowStyle Hidden -Wait -PassThru
           if ($update.ExitCode -ne 0 -or
-              (Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam -ErrorAction SilentlyContinue)) {
+              (Get-Item -LiteralPath $startupKey).GetValue('ClipCam')) {
             throw 'Setup did not preserve the disabled start at sign-in setting.'
           }
           Set-ItemProperty -LiteralPath $startupKey -Name ClipCam -Value $startupCommand
           $uninstall = Start-Process -FilePath (Join-Path $installDirectory 'unins000.exe') `
             -ArgumentList $silent -WindowStyle Hidden -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $shortcut) -or
-              (Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam -ErrorAction SilentlyContinue)) {
+              (Get-Item -LiteralPath $startupKey).GetValue('ClipCam')) {
             throw 'ClipCam did not uninstall cleanly.'
           }
 

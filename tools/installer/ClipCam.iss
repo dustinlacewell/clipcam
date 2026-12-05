@@ -43,11 +43,17 @@ Filename: "{app}\ClipCam.exe"; Description: "Run ClipCam"; Flags: nowait postins
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
-procedure InitializeWizard;
+var
+  StartupTaskSet: Boolean;
+
+procedure CurPageChanged(CurPageID: Integer);
 var
   I: Integer;
   Arg: String;
 begin
+  if (CurPageID <> wpSelectTasks) or StartupTaskSet then
+    Exit;
+  StartupTaskSet := True;
   for I := 1 to ParamCount do
   begin
     Arg := Uppercase(ParamStr(I));
