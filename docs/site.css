@@ -153,12 +153,6 @@ h1 span {
   gap: .65rem;
   margin-top: 1.65rem;
 }
-.hero-portable {
-  margin-top: .85rem;
-  color: var(--bright);
-  font-size: .875rem;
-}
-.hero-portable a { text-decoration: underline; text-underline-offset: .2em; }
 .button {
   display: inline-flex;
   min-height: 2.85rem;
