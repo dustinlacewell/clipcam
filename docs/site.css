@@ -153,6 +153,12 @@ h1 span {
   gap: .65rem;
   margin-top: 1.65rem;
 }
+.hero-portable {
+  margin-top: .85rem;
+  color: var(--bright);
+  font-size: .875rem;
+}
+.hero-portable a { text-decoration: underline; text-underline-offset: .2em; }
 .button {
   display: inline-flex;
   min-height: 2.85rem;
@@ -227,7 +233,12 @@ kbd { color: #d0e7ee; font: .875em var(--mono); white-space: nowrap; }
   border-radius: .85rem;
   background: radial-gradient(ellipse at 0% 0%, #263c43, #1b2226 70%);
 }
-.setup-copy .button { margin-top: 1.15rem; }
+.setup-downloads {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  margin-top: 1.15rem;
+}
 .setup-steps { color: var(--muted); line-height: 1.55; }
 .setup-steps p + p { margin-top: .7rem; }
 .setup-steps code { color: #d8ebef; font: .875em/1.6 var(--mono); }
