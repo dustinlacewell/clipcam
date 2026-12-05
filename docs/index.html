@@ -83,8 +83,9 @@
                   <span class="caption-glyph"><svg class="icon"><use href="#i-close"/></svg></span>
                 </div>
               </div>
-              <video class="review-media" width="1280" height="720" preload="metadata" playsinline controls
-                src="./assets/lookout.mp4" poster="./assets/lookout.webp" aria-label="Sample video of a fire lookout at sunrise"></video>
+              <div class="review-media">
+                <img data-clip-image src="./assets/lookout.webp" width="1280" height="720" alt="Fire lookout at sunrise">
+              </div>
               <div class="review-controls" hidden>
                 <div class="review-buttons" role="group" aria-label="Playback">
                   <button class="review-button" type="button" data-play aria-label="Play" title="Play"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
@@ -132,10 +133,11 @@
                 <button class="capture-tool draw-tool" style="--x:322" type="button" data-undo disabled aria-label="Undo last mark" title="Undo last mark"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
               </div>
               <div class="capture-surface">
-                <img src="./assets/lookout.webp" width="1280" height="720" alt="Fire lookout above a forest at sunrise">
+                <img src="./assets/lookout.webp" width="1280" height="720" alt="Fire lookout above a forest at sunrise" draggable="false">
                 <canvas width="1280" height="720" aria-label="Select a region or draw on the sample screenshot"></canvas>
                 <div class="capture-frame" data-frame data-target="region" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                  <i data-grip="nw"></i><i data-grip="ne"></i><i data-grip="sw"></i><i data-grip="se"></i>
+                  <i data-grip="n"></i><i data-grip="s"></i><i data-grip="w"></i><i data-grip="e"></i>
                 </div>
               </div>
               <div class="ink-palette" id="ink-palette" role="dialog" aria-labelledby="ink-title" hidden>

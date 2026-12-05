@@ -24,7 +24,12 @@ function nearestEdge(position, start, end, reach) {
   return fromStart <= fromEnd ? -1 : 1;
 }
 
-export function selectionGesture(box, point, reach) {
+export function selectionGesture(box, point, reach, grip) {
+  if (grip) {
+    const xEdge = grip.includes("w") ? -1 : Number(grip.includes("e"));
+    const yEdge = grip.includes("n") ? -1 : Number(grip.includes("s"));
+    return { type: "resize", box, point, xEdge, yEdge };
+  }
   const withinWidth = point.x >= box.left - reach && point.x <= box.right + reach;
   const withinHeight = point.y >= box.top - reach && point.y <= box.bottom + reach;
   const xEdge = withinHeight ? nearestEdge(point.x, box.left, box.right, reach) : 0;

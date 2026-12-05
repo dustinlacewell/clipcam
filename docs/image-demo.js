@@ -16,6 +16,7 @@ function samePoint(first, second) {
 export function mountImageDemo(panel) {
   const canvas = panel.querySelector("canvas");
   const context = canvas.getContext("2d");
+  const surface = panel.querySelector(".capture-surface");
   const background = panel.querySelector("img");
   const toolbar = panel.querySelector(".capture-toolbar");
   const frame = panel.querySelector("[data-frame]");
@@ -54,27 +55,31 @@ export function mountImageDemo(panel) {
   }
 
   function setTarget(name) {
-    target = name;
-    region = captureTarget(target, width, height);
-    frame.dataset.target = target;
-    for (const option of targets) option.setAttribute("aria-pressed", String(option.dataset.target === name));
+    if (target !== name) {
+      target = name;
+      region = captureTarget(target, width, height);
+      frame.dataset.target = target;
+      for (const option of targets) option.setAttribute("aria-pressed", String(option.dataset.target === name));
+      showSelection();
+    }
     setTool("select");
-    redraw();
   }
 
-  function redraw() {
-    const selectionWidth = region.right - region.left;
-    const selectionHeight = region.bottom - region.top;
-    frame.style.setProperty("--left", `${region.left / width * 100}%`);
-    frame.style.setProperty("--top", `${region.top / height * 100}%`);
-    frame.style.setProperty("--width", `${selectionWidth / width * 100}%`);
-    frame.style.setProperty("--height", `${selectionHeight / height * 100}%`);
+  function showSelection() {
+    const left = region.left / width * 100;
+    const top = region.top / height * 100;
+    const right = region.right / width * 100;
+    const bottom = region.bottom / height * 100;
+    frame.style.setProperty("--left", `${left}%`);
+    frame.style.setProperty("--top", `${top}%`);
+    frame.style.setProperty("--width", `${right - left}%`);
+    frame.style.setProperty("--height", `${bottom - top}%`);
+    canvas.style.clipPath = `inset(${top}% ${100 - right}% ${100 - bottom}% ${left}%)`;
+  }
 
+  function redrawInk() {
     context.clearRect(0, 0, width, height);
     context.save();
-    context.beginPath();
-    context.rect(region.left, region.top, selectionWidth, selectionHeight);
-    context.clip();
     for (const mark of marks) paintMark(context, mark);
     if (activeMark) paintMark(context, activeMark);
     context.restore();
@@ -89,9 +94,11 @@ export function mountImageDemo(panel) {
   }
 
   function updateDrag(event) {
-    const point = pointAt(event, canvas.getBoundingClientRect());
+    const point = pointAt(event, surface.getBoundingClientRect());
     if (gesture) {
       region = dragSelection(gesture, point, width, height);
+      showSelection();
+      return;
     } else {
       const inkPoint = boundPoint(point, region);
       if (activeMark.tool === "pen") {
@@ -100,7 +107,7 @@ export function mountImageDemo(panel) {
         activeMark.points[1] = inkPoint;
       }
     }
-    redraw();
+    redrawInk();
   }
 
   function makePng() {
@@ -120,11 +127,12 @@ export function mountImageDemo(panel) {
 
   for (const button of targets) button.addEventListener("click", () => setTarget(button.dataset.target));
   for (const button of tools) button.addEventListener("click", () => setTool(button.dataset.draw));
-  canvas.addEventListener("pointerdown", (event) => {
+  surface.addEventListener("pointerdown", (event) => {
     if (pointer !== null || event.button !== 0) return;
-    const bounds = canvas.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
     const point = pointAt(event, bounds);
-    const action = selectionGesture(region, point, 10 * width / bounds.width);
+    const grip = event.target.closest("[data-grip]")?.dataset.grip;
+    const action = selectionGesture(region, point, 10 * width / bounds.width, grip);
     if (tool !== "select" && containsPoint(region, point) && (target !== "region" || action.type !== "resize")) {
       const style = { outline: { ...ink.outline }, fill: { ...ink.fill }, width: ink.width };
       activeMark = { tool, ink: style, points: [point] };
@@ -134,29 +142,36 @@ export function mountImageDemo(panel) {
       return;
     }
     pointer = event.pointerId;
-    canvas.setPointerCapture(pointer);
+    surface.setPointerCapture(pointer);
+    event.preventDefault();
     message.textContent = instructions;
-    redraw();
+    if (activeMark) redrawInk();
   });
-  canvas.addEventListener("pointermove", (event) => {
+  surface.addEventListener("pointermove", (event) => {
     if (event.pointerId === pointer) updateDrag(event);
   });
-  canvas.addEventListener("pointerup", (event) => {
+  surface.addEventListener("pointerup", (event) => {
     if (event.pointerId !== pointer) return;
     updateDrag(event);
-    if (activeMark && (activeMark.tool === "pen" || !samePoint(...activeMark.points))) marks.push(activeMark);
+    const drew = activeMark !== null;
+    if (drew && (activeMark.tool === "pen" || !samePoint(...activeMark.points))) marks.push(activeMark);
     activeMark = gesture = pointer = null;
-    redraw();
+    if (drew) redrawInk();
   });
-  canvas.addEventListener("lostpointercapture", (event) => {
+  surface.addEventListener("lostpointercapture", (event) => {
     if (event.pointerId !== pointer) return;
-    if (gesture) region = gesture.box;
+    const startedGesture = gesture;
     activeMark = gesture = pointer = null;
-    redraw();
+    if (startedGesture) {
+      region = startedGesture.box;
+      showSelection();
+    } else {
+      redrawInk();
+    }
   });
   undo.addEventListener("click", () => {
     marks.pop();
-    redraw();
+    redrawInk();
     message.textContent = instructions;
   });
 
@@ -179,7 +194,7 @@ export function mountImageDemo(panel) {
   if (background.naturalWidth) enableExport();
   else background.addEventListener("load", enableExport, { once: true });
   toolbar.hidden = false;
-  redraw();
+  showSelection();
 
   return closePalette;
 }
