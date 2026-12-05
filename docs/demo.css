@@ -1,5 +1,6 @@
 .demo {
-  max-width: 62rem;
+  /* Leave room for the demo header, filmstrip, and playback controls. */
+  max-width: min(46rem, max(20rem, calc((100svh - 17rem) * 16 / 9)));
   margin: clamp(2.25rem, 5vw, 3.25rem) auto 0;
 }
 
