@@ -1,10 +1,10 @@
 #include "gpu_writer.h"
 #include "fit.h"
+#include "media_fixture.h"
 #include <mfapi.h>
 #include <d3d11_4.h>
 #include <winrt/base.h>
 #include <iostream>
-#include <fstream>
 
 int main() {
     using namespace cc;
@@ -51,17 +51,12 @@ int main() {
         }
         MFShutdown();
         winrt::uninit_apartment();
-        auto m = probe(dir / L"gpu.mp4", dir);
+        auto m = probe(dir / L"gpu.mp4");
         if (m.width != 202 || m.height != 102 || std::abs(m.seconds - 1) > 0.1)
             throw Error("Incorrect GPU export geometry or duration.");
-        std::atomic_bool cancel{};
-        run_ffmpeg({L"-v", L"error", L"-i", L"gpu.mp4", L"-vf", L"crop=2:2:50:50,format=rgb24", L"-frames:v",
-                    L"1", L"-f", L"rawvideo", L"pixel.rgb"},
-                   dir, L"decode.log", cancel);
-        std::ifstream pixel(dir / L"pixel.rgb", std::ios::binary);
-        if (pixel.get() < 200 || pixel.get() > 40 || pixel.get() > 40)
+        auto [r, g, b] = fixture::pixel(dir / L"gpu.mp4", 50, 50);
+        if (r < 200 || g > 40 || b > 40)
             throw Error("GPU surface color mismatch.");
-        pixel.close();
         std::cout << "GPU crop, padding, H.264 encode, frame color and duration passed.\n";
         fs::remove_all(dir);
         return 0;

@@ -1,4 +1,5 @@
 #include "fit.h"
+#include "media_fixture.h"
 #include "review_video.h"
 #include <mfapi.h>
 #include <mfmediaengine.h>
@@ -53,11 +54,7 @@ int main() {
     try {
         dir = new_job();
         auto input = dir / L"preview.mp4";
-        std::atomic_bool cancel{};
-        run_ffmpeg({L"-v", L"error", L"-f", L"lavfi", L"-i", L"testsrc2=size=320x180:rate=30", L"-t", L"2",
-                    L"-c:v", L"libx264", L"-g", L"90", L"-sc_threshold", L"0", L"-pix_fmt", L"yuv420p",
-                    input.wstring()},
-                   dir, L"fixture.log", cancel);
+        fixture::video(input, {320, 180, 30, 2, 0, false, false, true});
         require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "COM startup failed");
         com = true;
         require(SUCCEEDED(MFStartup(MF_VERSION)), "Media Foundation startup failed");

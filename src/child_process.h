@@ -7,7 +7,6 @@
 
 namespace cc {
 namespace fs = std::filesystem;
-using Args = std::vector<std::wstring>;
 struct Error : std::runtime_error {
     using runtime_error::runtime_error;
 };
@@ -41,16 +40,6 @@ class Handle {
             CloseHandle(h);
         h = nullptr;
     }
-};
-// The child inherits only its three streams. A job ends it if the app exits.
-class Child {
-    Handle job, process, input;
-
-  public:
-    Child(const wchar_t* executable, const Args& args, const fs::path& log, const fs::path& work);
-    bool done(DWORD wait = 0) const;
-    DWORD code() const;
-    void stop();
 };
 fs::path new_job();
 fs::path cache_dir();

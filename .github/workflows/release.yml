@@ -20,22 +20,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the FFmpeg build recipes
-        uses: actions/checkout@v6
-        with:
-          repository: microsoft/vcpkg
-          ref: 486a3d0c50d99d9a58d1bbe479a846f62d831c6f
-          path: out/ffmpeg-vcpkg
-          persist-credentials: false
+      - name: Build FFmpeg libraries
+        shell: pwsh
+        run: ./tools/ffmpeg/build.ps1
 
       - name: Build Windows x64
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B out/release-build -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake -S . -B out/release-build -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=OFF
           cmake --build out/release-build --config Release --target ClipCam --parallel
 
-      - name: Build and package FFmpeg
+      - name: Package the FFmpeg sources
         shell: pwsh
         run: |
           ./tools/ffmpeg/package.ps1 -VcpkgRoot out/ffmpeg-vcpkg `
@@ -45,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path out/release-package -Force | Out-Null
-          Copy-Item -LiteralPath out/release-build/Release/ClipCam.exe, README.md -Destination out/release-package
+          Copy-Item -LiteralPath out/release-build/Release/ClipCam.exe, README.md, LICENSE -Destination out/release-package
           Copy-Item -LiteralPath assets/lucide/LICENSE -Destination out/release-package/Lucide-LICENSE.txt
           Compress-Archive -Path out/release-package/* -DestinationPath out/ClipCam-windows-x64.zip -Force
 

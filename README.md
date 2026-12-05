@@ -11,11 +11,11 @@ Find the original recordings and compressed exports in `%LOCALAPPDATA%\ClipCam\C
 
 Get `ClipCam-windows-x64.zip` from [GitHub Releases](https://github.com/dustinlacewell/clipcam/releases). Extract the ZIP and run `ClipCam.exe` on Windows 11.
 
-The ZIP includes FFmpeg and FFprobe for video. Keep the `ffmpeg` folder next to `ClipCam.exe`. The release also includes the FFmpeg sources and build files in `ClipCam-ffmpeg-source.zip`.
+ClipCam builds the FFmpeg libraries into the app. The release includes the FFmpeg sources and build files in `ClipCam-ffmpeg-source.zip`.
 
 ## Build and run
 
-Install Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. Put a full FFmpeg build with `ffmpeg.exe` and `ffprobe.exe` on `PATH`.
+Install Git, the Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. The first build downloads and builds the FFmpeg libraries.
 
 ```powershell
 .\build.ps1
@@ -27,3 +27,7 @@ Install Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. Put
 Push a version tag such as `v1.0.0`. The Release workflow builds the Windows ZIP and the FFmpeg source ZIP, then adds them to a draft on GitHub. Open the draft to review and publish it.
 
 Run the workflow manually to build a ZIP you can download from the Actions run.
+
+## License
+
+ClipCam is available under the GNU General Public License, version 2 or later. See [LICENSE](LICENSE).

@@ -36,5 +36,6 @@ class RecordingAudio {
         return (end - start) / 1e7;
     }
 };
-Args audio_mux_args(const AudioTrack& desktop, const AudioTrack& mic, double offset, double videoSeconds);
+void mux_capture(const fs::path& input, const fs::path& output, const AudioTrack& desktop,
+                 const AudioTrack& mic, double offset, double seconds, const std::atomic_bool& cancel);
 } // namespace cc

@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "fit.h"
+#include "media_fixture.h"
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -21,13 +22,11 @@ static void tone(const AudioTrack& track, int frequency) {
             file.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
     }
 }
-static bool audible(const fs::path& path, int frequency) {
-    std::ifstream in(path, std::ios::binary);
-    in.seekg(9600 * sizeof(int16_t));
+static bool audible(const std::vector<int16_t>& samples, int frequency) {
+    require(samples.size() >= 19200, "short decoded audio");
     double x = 0, y = 0;
     for (int i = 0; i < 9600; ++i) {
-        int16_t sample{};
-        require(bool(in.read(reinterpret_cast<char*>(&sample), sizeof(sample))), "short decoded audio");
+        auto sample = samples[9600 + i];
         x += sample * std::cos(phase(i, frequency));
         y += sample * std::sin(phase(i, frequency));
     }
@@ -52,24 +51,18 @@ int main() {
         tone(desktop, 400);
         tone(mic, 1000);
         std::atomic_bool cancel{};
+        auto source = dir / L"source.mp4";
+        fixture::video(source, {64, 64, 20, .8});
         for (unsigned mask = 0; mask < 4; ++mask) {
             desktop.recorded = mask & DesktopAudio;
             mic.recorded = mask & Microphone;
-            Args cmd{
-                L"-v", L"error", L"-y", L"-f", L"lavfi", L"-i", L"color=size=64x64:rate=20:duration=0.8"};
-            auto mux = audio_mux_args(desktop, mic, .1, .8);
-            cmd.insert(cmd.end(), mux.begin(), mux.end());
             auto output = dir / L"result.mp4";
-            cmd.insert(cmd.end(), {L"-c:v", L"libx264", output.wstring()});
-            run_ffmpeg(cmd, dir, L"mix.log", cancel);
-            auto media = probe(output, dir);
+            mux_capture(source, output, desktop, mic, .1, .8, cancel);
+            auto media = probe(output);
             require(media.audio == bool(mask) && std::abs(media.seconds - .8) < .08,
                     "audio stream and video duration");
             if (mask) {
-                auto decoded = dir / L"decoded.pcm";
-                run_ffmpeg({L"-v", L"error", L"-y", L"-i", output.wstring(), L"-map", L"0:a", L"-ac", L"1",
-                            L"-ar", L"48000", L"-f", L"s16le", decoded.wstring()},
-                           dir, L"decode.log", cancel);
+                auto decoded = fixture::mono_audio(output);
                 require(audible(decoded, 400) == desktop.recorded && audible(decoded, 1000) == mic.recorded,
                         "export includes exactly the selected sources");
             }

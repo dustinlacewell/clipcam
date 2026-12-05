@@ -157,28 +157,4 @@ void RecordingAudio::run(AudioTrack& track, const AudioSwitch& control, AudioInp
     if (SUCCEEDED(hr))
         CoUninitialize();
 }
-Args audio_mux_args(const AudioTrack& desktop, const AudioTrack& mic, double offset, double videoSeconds) {
-    Args args;
-    for (auto track : {&desktop, &mic}) {
-        if (!track->recorded)
-            continue;
-        args.insert(args.end(),
-                    {L"-f", L"s16le", L"-ar", L"48000", L"-ac", std::to_wstring(track->channels), L"-ss",
-                     std::to_wstring(std::max(0.0, offset)), L"-i", track->file.wstring()});
-    }
-    args.insert(args.end(), {L"-map", L"0:v:0"});
-    if (!desktop.recorded && !mic.recorded) {
-        args.push_back(L"-an");
-        return args;
-    }
-    if (desktop.recorded && mic.recorded)
-        args.insert(args.end(), {L"-filter_complex",
-                                 L"[2:a]pan=stereo|c0=c0|c1=c0[voice];[1:a][voice]amix=inputs=2:normalize=0,"
-                                 L"alimiter=level=0:latency=1,apad[a]",
-                                 L"-map", L"[a]"});
-    else
-        args.insert(args.end(), {L"-map", L"1:a:0", L"-af", L"apad"});
-    args.insert(args.end(), {L"-t", std::to_wstring(videoSeconds), L"-c:a", L"aac", L"-b:a", L"160k"});
-    return args;
-}
 } // namespace cc

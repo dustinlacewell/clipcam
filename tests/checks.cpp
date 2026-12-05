@@ -1,4 +1,5 @@
 #include "record.h"
+#include "media_fixture.h"
 #include "recording_hud.h"
 #include "selection_handles.h"
 #include "review_geometry.h"
@@ -92,33 +93,21 @@ static void contracts() {
 }
 static void encode() {
     auto dir = new_job();
-    auto input = dir / L"Source.mp4";
+    auto input = dir / L"Source \u00e9.mp4";
     std::atomic_bool cancel{};
     try {
-        run_ffmpeg({L"-hide_banner", L"-loglevel",
-                    L"error",        L"-y",
-                    L"-f",           L"lavfi",
-                    L"-i",           L"testsrc2=size=960x540:rate=30,noise=alls=60:allf=t+u",
-                    L"-f",           L"lavfi",
-                    L"-i",           L"sine=frequency=400:sample_rate=48000",
-                    L"-t",           L"3",
-                    L"-c:v",         L"libx264",
-                    L"-preset",      L"ultrafast",
-                    L"-qp",          L"0",
-                    L"-c:a",         L"aac",
-                    input.wstring()},
-                   dir, L"fixture.log", cancel);
+        fixture::video(input, {960, 540, 30, 3, 400, true, true});
         auto bytes = fs::file_size(input);
         require(bytes >= upload_limit, "fixture must exceed 20 MB");
         auto output = fit(input, dir, {}, cancel);
-        auto media = probe(output, dir);
+        auto media = probe(output);
         require(fs::file_size(output) < upload_limit && media.audio && std::abs(media.seconds - 3) < 0.1,
                 "finished cap and duration");
         require(fs::file_size(input) == bytes, "original retained");
         std::cout << "Original " << bytes << " bytes, export " << fs::file_size(output) << " bytes.\n";
         fs::create_directory(dir / L"trim");
         auto trimmed = fit(input, dir / L"trim", {0.5, 2.0}, cancel, 160000);
-        auto t = probe(trimmed, dir / L"trim");
+        auto t = probe(trimmed);
         require(fs::file_size(trimmed) < 160000 && std::abs(t.seconds - 1.5) < 0.15 && t.audio,
                 "tight budget trim");
         auto small = dir / L"small";
@@ -132,23 +121,18 @@ static void encode() {
         auto smooth = dir / L"smooth";
         fs::create_directory(smooth);
         auto smoothSource = smooth / L"Source.mp4";
-        run_ffmpeg({L"-v", L"error", L"-f", L"lavfi", L"-i", L"testsrc2=size=320x180:rate=60", L"-t", L"3",
-                    L"-c:v", L"libx264", L"-preset", L"ultrafast", L"-qp", L"0", smoothSource.wstring()},
-                   smooth, L"fixture.log", cancel);
+        fixture::video(smoothSource, {320, 180, 60, 3, 0, true});
         auto smoothOutput = fit(smoothSource, smooth, {}, cancel);
-        auto smoothMedia = probe(smoothOutput, smooth);
+        auto smoothMedia = probe(smoothOutput);
         require(smoothMedia.fps > 59 && fs::file_size(smoothOutput) < fs::file_size(smoothSource) / 2,
                 "quality export preserves 60 fps and compresses short clips");
         auto sparse = dir / L"sparse";
         fs::create_directory(sparse);
         auto longClip = sparse / L"Source.mp4";
-        run_ffmpeg({L"-v", L"error", L"-f", L"lavfi", L"-i", L"testsrc2=size=96x64:rate=5", L"-f", L"lavfi",
-                    L"-i", L"sine=frequency=600", L"-t", L"16", L"-c:v", L"libx264", L"-c:a", L"aac",
-                    longClip.wstring()},
-                   sparse, L"fixture.log", cancel);
+        fixture::video(longClip, {96, 64, 5, 16, 600});
         bool silent = false;
         auto tiny = fit(longClip, sparse, {}, cancel, 11000, &silent);
-        auto low = probe(tiny, sparse);
+        auto low = probe(tiny);
         require(fs::file_size(tiny) < 11000 && std::abs(low.seconds - 16) < .2 && low.audio != silent,
                 "full duration at extreme budget");
         fs::remove_all(dir);

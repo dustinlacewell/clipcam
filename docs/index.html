@@ -208,11 +208,11 @@
       <div class="setup-card">
         <div class="setup-copy">
           <h2 id="setup-title">Get ClipCam</h2>
-          <p>Extract the Windows ZIP and run ClipCam. The ZIP includes FFmpeg for video.</p>
+          <p>Extract the Windows ZIP and run ClipCam. The app has FFmpeg built in.</p>
           <a class="button secondary" href="https://github.com/dustinlacewell/clipcam/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Windows releases</a>
         </div>
         <div class="setup-steps">
-          <p>To build from source, install the Visual Studio 2022 C++ desktop tools, CMake, the Windows 11 SDK, and a full FFmpeg build. Put <code>ffmpeg</code> and <code>ffprobe</code> on your PATH.</p>
+          <p>To build from source, install Git, the Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. The first build downloads and builds the FFmpeg libraries.</p>
           <p>Run these commands in PowerShell from the ClipCam folder.</p>
           <pre><code>.\build.ps1
 .\build\Release\ClipCam.exe</code></pre>

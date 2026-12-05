@@ -418,7 +418,7 @@ void App::launch(Target target, Range range, bool trim) {
                     r->source = raw.source;
                     r->missing_audio = raw.missing_audio;
                 }
-                r->seconds = probe(r->source, dir).seconds;
+                r->seconds = probe(r->source).seconds;
                 r->range = trim ? range : Range{0, r->seconds};
                 r->output = fit(r->source, dir, range, cancel, limit, &r->silentFallback,
                                 [this](const wchar_t* stage, int percent) {

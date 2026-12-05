@@ -1,5 +1,6 @@
 #include "record.h"
 #include "audio.h"
+#include "media_av.h"
 #include "window_capture.h"
 #include <dxgi.h>
 #include <wrl/client.h>
@@ -7,7 +8,7 @@
 
 namespace cc {
 using Microsoft::WRL::ComPtr;
-static std::wstring duplication_filter(Box area) {
+static std::string duplication_options(Box area) {
     ComPtr<IDXGIFactory1> factory;
     ComPtr<IDXGIAdapter1> adapter;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) || FAILED(factory->EnumAdapters1(0, &adapter)))
@@ -22,11 +23,43 @@ static std::wstring duplication_filter(Box area) {
         RECT r = desc.DesktopCoordinates;
         if (area.l < r.left || area.t < r.top || area.r > r.right || area.b > r.bottom)
             continue;
-        return L"ddagrab=output_idx=" + std::to_wstring(i) + L":framerate=60:video_size=" +
-               std::to_wstring(area.width()) + L"x" + std::to_wstring(area.height()) + L":offset_x=" +
-               std::to_wstring(area.l - r.left) + L":offset_y=" + std::to_wstring(area.t - r.top);
+        return "output_idx=" + std::to_string(i) + ":framerate=60:video_size=" +
+               std::to_string(area.width()) + "x" + std::to_string(area.height()) + ":offset_x=" +
+               std::to_string(area.l - r.left) + ":offset_y=" + std::to_string(area.t - r.top);
     }
     return {};
+}
+static void record_screen(Target target, const std::string& duplication, const fs::path& output,
+                          const std::atomic_bool& stop, const std::atomic_bool& cancel) {
+    av::Graph graph;
+    auto area = target.desktop;
+    AVFilterContext* source;
+    std::string filters = "setpts=PTS-STARTPTS";
+    const std::string pad = ",pad=ceil(iw/2)*2:ceil(ih/2)*2";
+    av::Codec encoder;
+    if (!duplication.empty()) {
+        source = graph.filter("ddagrab", duplication);
+        if (area.width() % 2 || area.height() % 2)
+            filters += ",hwdownload,format=bgra" + pad + ",format=nv12";
+        encoder = {"h264_nvenc", 0, {{"preset", "p4"}, {"rc", "vbr"}, {"cq", "17"}, {"g", "30"}}};
+    } else {
+        auto input = std::string("desktop");
+        auto options = std::string("framerate=60");
+        if (target.window) {
+            if (!IsWindow(target.window))
+                throw Error("The selected window has closed.");
+            input = "hwnd=" + std::to_string(reinterpret_cast<uintptr_t>(target.window));
+        } else {
+            options += ":offset_x=" + std::to_string(area.l) + ":offset_y=" + std::to_string(area.t) +
+                       ":video_size=" + std::to_string(area.width()) + "x" + std::to_string(area.height());
+        }
+        source = graph.movie(input, false, 0, "gdigrab", options);
+        filters += pad + ",format=yuv420p";
+        encoder = {"libx264", 0, {{"preset", "ultrafast"}, {"crf", "16"}, {"g", "30"}}};
+    }
+    auto* video = graph.chain(source, false, filters);
+    graph.ready();
+    av::encode(video, std::move(encoder), nullptr, {}, output, cancel, &stop);
 }
 Recording record(Target target, const fs::path& work, const AudioControls& controls,
                  const std::atomic_bool& stop, const std::atomic_bool& cancel,
@@ -35,29 +68,6 @@ Recording record(Target target, const fs::path& work, const AudioControls& contr
     if (area.width() < 2 || area.height() < 2)
         throw Error("Select at least two pixels in each direction.");
     auto raw = work / L"recording.mkv";
-    Args gdi{L"-f", L"gdigrab", L"-framerate", L"60"};
-    if (target.window) {
-        if (!IsWindow(target.window))
-            throw Error("The selected window has closed.");
-        gdi.insert(gdi.end(),
-                   {L"-i", L"hwnd=" + std::to_wstring(reinterpret_cast<uintptr_t>(target.window))});
-    } else {
-        gdi.insert(gdi.end(),
-                   {L"-offset_x", std::to_wstring(area.l), L"-offset_y", std::to_wstring(area.t),
-                    L"-video_size", std::to_wstring(area.width()) + L"x" + std::to_wstring(area.height()),
-                    L"-i", L"desktop"});
-    }
-    gdi.insert(gdi.end(), {L"-vf", L"pad=ceil(iw/2)*2:ceil(ih/2)*2", L"-pix_fmt", L"yuv420p", L"-c:v",
-                           L"libx264", L"-preset", L"ultrafast", L"-crf", L"16"});
-    std::vector<Args> paths;
-    auto filter = target.window ? L"" : duplication_filter(area);
-    if (!filter.empty()) {
-        if (area.width() % 2 || area.height() % 2)
-            filter += L",hwdownload,format=bgra,pad=ceil(iw/2)*2:ceil(ih/2)*2,format=nv12";
-        paths.push_back({L"-filter_complex", filter, L"-c:v", L"h264_nvenc", L"-preset", L"p4", L"-rc",
-                         L"vbr", L"-cq", L"17", L"-b:v", L"0"});
-    }
-    paths.push_back(std::move(gdi));
     std::unique_ptr<RecordingAudio> audio;
     bool native = false;
     bool duplication = false;
@@ -69,32 +79,28 @@ Recording record(Target target, const fs::path& work, const AudioControls& contr
         if (native)
             raw = work / L"gpu.mp4";
     }
-    for (size_t i = 0; !native && i < paths.size(); ++i) {
-        Args cmd{L"-hide_banner", L"-loglevel", L"error", L"-y"};
-        cmd.insert(cmd.end(), paths[i].begin(), paths[i].end());
-        // Keep decode work bounded when the preview seeks across the source.
-        cmd.insert(cmd.end(), {L"-g", L"30", L"-flush_packets", L"1", raw.wstring()});
+    auto options = target.window ? std::string{} : duplication_options(area);
+    while (!native) {
+        av::check_cancel(cancel);
         audio = std::make_unique<RecordingAudio>(work, controls);
-        Child child(L"ffmpeg.exe", cmd, work / (i == 0 ? L"record.log" : L"fallback.log"), work);
-        while (!child.done(40) && !stop && !cancel) {
-        }
-        audio->finish();
-        if (cancel)
-            throw Error("Recording canceled.");
-        if (!child.done()) {
-            child.stop();
-            if (!child.done(15000))
-                throw Error("The recorder did not stop. The source is in the capture folder.");
-        }
-        if (child.code() == 0 && fs::exists(raw) && fs::file_size(raw) > 1024) {
-            duplication = !filter.empty() && i == 0;
+        try {
+            record_screen(target, options, raw, stop, cancel);
+            audio->finish();
+            if (fs::file_size(raw) <= 1024)
+                throw Error("The capture was too short.");
+            duplication = !options.empty();
             break;
+        } catch (const Error& e) {
+            audio->finish();
+            av::check_cancel(cancel);
+            std::ofstream(work / (options.empty() ? L"fallback.log" : L"record.log")) << e.what();
+            if (options.empty() || stop || (fs::exists(raw) && fs::file_size(raw) > 65536))
+                throw Error("Recording failed. See the capture folder for the source and log.");
+            options.clear();
         }
-        if (i + 1 == paths.size() || stop || (fs::exists(raw) && fs::file_size(raw) > 65536))
-            throw Error("Recording failed. See the capture folder for the source and log.");
     }
     finalizing();
-    auto m = probe(raw, work);
+    auto m = probe(raw);
     std::ofstream(work / L"capture-info.txt")
         << "Capture path: "
         << (native        ? "Windows Graphics Capture"
@@ -103,12 +109,8 @@ Recording record(Target target, const fs::path& work, const AudioControls& contr
         << "\nSource average FPS: " << m.fps << "\nSource dimensions: " << m.width << "x" << m.height
         << "\nDuration seconds: " << m.seconds << "\n";
     auto source = work / L"Source.mp4";
-    Args mux{L"-hide_banner", L"-loglevel", L"error", L"-y", L"-i", raw.wstring()};
-    auto sound = audio_mux_args(audio->desktop, audio->mic, audio->seconds() - m.seconds, m.seconds);
-    mux.insert(mux.end(), sound.begin(), sound.end());
-    mux.insert(mux.end(), {L"-c:v", L"copy", L"-movflags", L"+faststart", source.wstring()});
-    run_ffmpeg(mux, work, L"mux.log", cancel);
-    probe(source, work);
+    mux_capture(raw, source, audio->desktop, audio->mic, audio->seconds() - m.seconds, m.seconds, cancel);
+    probe(source);
     fs::remove(raw);
     fs::remove(audio->desktop.file);
     fs::remove(audio->mic.file);

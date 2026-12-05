@@ -6,6 +6,7 @@ if (!$cmake) {
     $cmake = & $finder -latest -products '*' -find 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe' | Select-Object -First 1
 }
 if (!$cmake) { throw 'Install CMake and the Visual Studio C++ desktop tools.' }
+& "$PSScriptRoot/tools/ffmpeg/build.ps1"
 $build = Join-Path $PSScriptRoot 'build'
 & $cmake -S $PSScriptRoot -B $build -G 'Visual Studio 17 2022' -A x64
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -19,8 +19,7 @@ struct Budget {
 };
 Budget plan(Media media, double seconds, uint64_t limit, double reserve);
 using FitProgress = std::function<void(const wchar_t*, int)>;
-Media probe(const fs::path& input, const fs::path& work);
-void run_ffmpeg(const Args&, const fs::path& work, const wchar_t* log, const std::atomic_bool& cancel);
+Media probe(const fs::path& input);
 // Returns a finished MP4 in an exclusive job directory, only after checking its size.
 fs::path fit(const fs::path& input, const fs::path& work, Range range, const std::atomic_bool& cancel,
              uint64_t limit = upload_limit, bool* silentFallback = nullptr, FitProgress progress = {});
