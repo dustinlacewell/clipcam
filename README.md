@@ -9,7 +9,10 @@ Find the original recordings and compressed exports in `%LOCALAPPDATA%\ClipCam\C
 
 ## Download and run
 
-Get `ClipCam-windows-x64.zip` from [GitHub Releases](https://github.com/dustinlacewell/clipcam/releases). Extract the ZIP and run `ClipCam.exe` on Windows 11.
+Download ClipCam for Windows 11 from [GitHub Releases](https://github.com/dustinlacewell/clipcam/releases/latest).
+
+- **Installer.** Run `ClipCam-windows-x64-setup.exe`. Choose whether ClipCam starts when you sign in. Search for ClipCam in Start to open it or pin it to the taskbar.
+- **Portable ZIP.** Extract `ClipCam-windows-x64.zip` and run `ClipCam.exe`.
 
 ClipCam builds the FFmpeg libraries into the app. The release includes the FFmpeg sources and build files in `ClipCam-ffmpeg-source.zip`.
 
@@ -24,9 +27,9 @@ Install Git, the Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11
 
 ## Build a release
 
-Push a version tag such as `v1.0.0`. The Release workflow builds the Windows ZIP and the FFmpeg source ZIP, then adds them to a draft on GitHub. Open the draft to review and publish it.
+Push a version tag such as `v1.0.0`. The Release workflow builds the Windows installer, portable ZIP, and FFmpeg source ZIP. It adds all three to a draft on GitHub. Open the draft to review and publish it.
 
-Run the workflow manually to build a ZIP you can download from the Actions run.
+Run the workflow manually to build the downloads without creating a release.
 
 ## License
 

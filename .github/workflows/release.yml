@@ -45,11 +45,81 @@ jobs:
           Copy-Item -LiteralPath assets/lucide/LICENSE -Destination out/release-package/Lucide-LICENSE.txt
           Compress-Archive -Path out/release-package/* -DestinationPath out/ClipCam-windows-x64.zip -Force
 
-      - name: Upload the Windows ZIP and FFmpeg sources
+      - name: Build the Windows installer
+        shell: pwsh
+        env:
+          INNO_SETUP_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+          INNO_SETUP_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          $compilerDirectory = Join-Path $env:RUNNER_TEMP 'Inno Setup'
+          Invoke-WebRequest -Uri $env:INNO_SETUP_URL -OutFile $bootstrap
+          if ((Get-FileHash -LiteralPath $bootstrap -Algorithm SHA256).Hash -ne $env:INNO_SETUP_SHA256) {
+            throw 'The Inno Setup download failed its SHA-256 check.'
+          }
+          $install = Start-Process -FilePath $bootstrap -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$compilerDirectory`""
+          ) -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Inno Setup exited with $($install.ExitCode)." }
+
+          $version = if ($env:GITHUB_REF_NAME -match '^v(.+)$' -and $env:GITHUB_REF_TYPE -eq 'tag') { $Matches[1] } else { '0.0.0' }
+          $packageDirectory = (Resolve-Path -LiteralPath 'out/release-package').Path
+          $outputDirectory = (Resolve-Path -LiteralPath 'out').Path
+          & (Join-Path $compilerDirectory 'ISCC.exe') /Qp "/DClipCamVersion=$version" `
+            "/DPackageDir=$packageDirectory" "/O$outputDirectory" tools/installer/ClipCam.iss
+
+      - name: Verify the Windows installer
+        shell: pwsh
+        run: |
+          $installDirectory = Join-Path $env:RUNNER_TEMP 'ClipCam install check'
+          $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          $install = Start-Process -FilePath out/ClipCam-windows-x64-setup.exe `
+            -ArgumentList ($silent + "/DIR=`"$installDirectory`"") -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "ClipCam setup exited with $($install.ExitCode)." }
+
+          $packageDirectory = (Resolve-Path -LiteralPath 'out/release-package').Path
+          foreach ($file in Get-ChildItem -LiteralPath $packageDirectory -File -Recurse) {
+            $relative = [IO.Path]::GetRelativePath($packageDirectory, $file.FullName)
+            $installedFile = Join-Path $installDirectory $relative
+            if ((Get-FileHash -LiteralPath $installedFile).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+              throw "The installer changed $relative."
+            }
+          }
+
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'ClipCam.lnk'
+          $exe = Join-Path $installDirectory 'ClipCam.exe'
+          $shell = New-Object -ComObject WScript.Shell
+          if (!(Test-Path -LiteralPath $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {
+            throw 'The Start menu shortcut does not point to the installed ClipCam.'
+          }
+
+          $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $startupCommand = "`"$exe`""
+          if ((Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam) -ne $startupCommand) {
+            throw 'Setup did not enable start at sign-in for the new install.'
+          }
+          Remove-ItemProperty -LiteralPath $startupKey -Name ClipCam
+          $update = Start-Process -FilePath out/ClipCam-windows-x64-setup.exe `
+            -ArgumentList ($silent + "/DIR=`"$installDirectory`"") -WindowStyle Hidden -Wait -PassThru
+          if ($update.ExitCode -ne 0 -or
+              (Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam -ErrorAction SilentlyContinue)) {
+            throw 'Setup did not preserve the disabled start at sign-in setting.'
+          }
+          Set-ItemProperty -LiteralPath $startupKey -Name ClipCam -Value $startupCommand
+          $uninstall = Start-Process -FilePath (Join-Path $installDirectory 'unins000.exe') `
+            -ArgumentList $silent -WindowStyle Hidden -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $shortcut) -or
+              (Get-ItemPropertyValue -LiteralPath $startupKey -Name ClipCam -ErrorAction SilentlyContinue)) {
+            throw 'ClipCam did not uninstall cleanly.'
+          }
+
+      - name: Upload the installer, Windows ZIP, and FFmpeg sources
         uses: actions/upload-artifact@v7
         with:
           name: ClipCam-windows-x64
           path: |
+            out/ClipCam-windows-x64-setup.exe
             out/ClipCam-windows-x64.zip
             out/ClipCam-ffmpeg-source.zip
           if-no-files-found: error
@@ -66,12 +136,12 @@ jobs:
         with:
           name: ClipCam-windows-x64
 
-      - name: Attach the ZIPs to a draft release
+      - name: Attach the downloads to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          assets=(ClipCam-windows-x64.zip ClipCam-ffmpeg-source.zip)
+          assets=(ClipCam-windows-x64-setup.exe ClipCam-windows-x64.zip ClipCam-ffmpeg-source.zip)
           if release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1); then
             if [[ "$release" == true ]]; then
               gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
