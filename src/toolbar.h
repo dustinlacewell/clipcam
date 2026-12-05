@@ -41,7 +41,6 @@ class Toolbar {
     HWND tips{}, hovered{};
     std::vector<HWND> buttons;
     bool video{}, bottom{}, copyError{};
-    bool selectionVisible{};
     const Tools* current{};
     InkPopover popover;
     Box panel{}, status{}, errorBadge{}, monitor{};
@@ -73,7 +72,7 @@ class Toolbar {
     void update(const Tools&, bool selected, bool ink);
     void draw(const DRAWITEMSTRUCT&) const;
     void paint_frame(HDC, Box selection) const;
-    void show_selection(bool visible);
+    void redraw_status();
     void copy_failed();
 };
 } // namespace cc

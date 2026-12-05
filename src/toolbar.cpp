@@ -40,7 +40,7 @@ LRESULT CALLBACK Toolbar::popup_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc = BeginPaint(h, &ps);
-        bar->paint_frame(dc, bar->selectionVisible ? bar->panel : Box{});
+        bar->paint_frame(dc, {});
         EndPaint(h, &ps);
         return 0;
     }
@@ -114,7 +114,7 @@ LRESULT CALLBACK Toolbar::track(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR i
 void Toolbar::place(Box m, bool atBottom) {
     monitor = m;
     bottom = atBottom;
-    const int width = video ? 460 : 362, height = video ? 48 : 93;
+    const int width = video ? 366 : 362, height = video ? 48 : 93;
     UINT dpi = GetDpiForWindow(parent);
     POINT origin{};
     if (popup) {
@@ -138,7 +138,8 @@ void Toolbar::place(Box m, bool atBottom) {
     }
     panel = {left, top, left + px(width), top + px(height)};
     int actionsStart = width - (video ? 86 : 123);
-    status = {left + px(video ? 273 : 119), top + px(7), left + px(actionsStart - 4), top + px(41)};
+    if (!video)
+        status = {left + px(119), top + px(7), left + px(actionsStart - 4), top + px(41)};
     int errorY = bottom ? top - px(34) : panel.b + px(6);
     errorBadge = {panel.l, errorY, panel.r, errorY + px(27)};
     auto next = CreateFontW(-std::max(9, px(12)), 0, 0, 0, FW_MEDIUM, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
@@ -222,8 +223,9 @@ void Toolbar::draw(const DRAWITEMSTRUCT& d) const {
     if (current)
         chrome::button(d, *current, scale, hovered == d.hwndItem, video);
 }
-void Toolbar::show_selection(bool visible) {
-    selectionVisible = visible;
+void Toolbar::redraw_status() {
+    if (video)
+        return;
     auto r = rect(status);
     InvalidateRect(parent, &r, FALSE);
 }
@@ -250,6 +252,8 @@ void Toolbar::paint_frame(HDC dc, Box selection) const {
             }
         }
     }
+    if (video)
+        return;
     int saved = SaveDC(dc);
     SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);

@@ -264,7 +264,7 @@ void Overlay::redraw(Box a) {
 }
 void Overlay::selection_changed(Box before, Box after) {
     if (before.valid() != after.valid())
-        bar.show_selection(after.valid());
+        bar.redraw_status();
     if (!before.valid() || !after.valid()) {
         redraw(before);
         redraw(after);
@@ -289,7 +289,7 @@ void Overlay::selection_changed(Box before, Box after) {
 }
 void Overlay::refresh() {
     bar.update(tools, area.valid() && locked, !strokes.empty());
-    bar.show_selection(area.valid());
+    bar.redraw_status();
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 void Overlay::paint_selection_frame(HDC dc) {
