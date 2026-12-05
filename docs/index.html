@@ -168,33 +168,21 @@
       </div>
     </section>
 
-    <section class="container features" id="features" aria-label="Features">
-      <ul class="feature-list" role="list">
+    <section class="container download-section" id="get-clipcam" aria-labelledby="setup-title">
+      <div>
+        <h2 id="setup-title">Get ClipCam</h2>
+        <div class="setup-downloads">
+          <a class="button primary" href="https://github.com/dustinlacewell/clipcam/releases/latest/download/ClipCam-windows-x64-setup.exe"><svg class="icon" aria-hidden="true"><use href="#i-windows"/></svg>INSTALLER</a>
+          <a class="button secondary" href="https://github.com/dustinlacewell/clipcam/releases/latest/download/ClipCam-windows-x64.zip">PORTABLE</a>
+        </div>
+      </div>
+      <ul class="feature-list" id="features" aria-label="Features" role="list">
         <li><svg class="icon" aria-hidden="true"><use href="#i-trim"/></svg>Easy trimming</li>
         <li><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg>Target compression size</li>
         <li><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg>Markup tools</li>
         <li><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Mute mic / desktop audio</li>
         <li><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg>Countdown</li>
       </ul>
-    </section>
-
-    <section class="container setup" id="get-clipcam" aria-labelledby="setup-title">
-      <div class="setup-card">
-        <div class="setup-copy">
-          <h2 id="setup-title">Get ClipCam</h2>
-          <p>The installer adds ClipCam to Start. For the portable ZIP, extract it and run <code>ClipCam.exe</code>.</p>
-          <div class="setup-downloads">
-            <a class="button primary" href="https://github.com/dustinlacewell/clipcam/releases/latest/download/ClipCam-windows-x64-setup.exe"><svg class="icon" aria-hidden="true"><use href="#i-windows"/></svg>INSTALLER</a>
-            <a class="button secondary" href="https://github.com/dustinlacewell/clipcam/releases/latest/download/ClipCam-windows-x64.zip">PORTABLE</a>
-          </div>
-        </div>
-        <div class="setup-steps">
-          <p>To build from source, install Git, the Visual Studio 2022 C++ desktop tools, CMake, and the Windows 11 SDK. The first build downloads and builds the FFmpeg libraries.</p>
-          <p>Run these commands in PowerShell from the ClipCam folder.</p>
-          <pre><code>.\build.ps1
-.\build\Release\ClipCam.exe</code></pre>
-        </div>
-      </div>
     </section>
   </main>
 

@@ -179,7 +179,21 @@ h1 span {
 .secondary { border-color: #454e53; background: #212529; color: var(--text); }
 .secondary:hover { border-color: #778c93; background: #2a3439; }
 
-.features { padding-block: clamp(2rem, 5vw, 3.5rem); }
+.download-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  max-width: 62rem;
+  margin-top: 2rem;
+  padding-block: clamp(1.75rem, 4vw, 3rem);
+  border-top: 1px solid #2e373c;
+}
+.download-section h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: -.035em;
+}
+.setup-downloads { margin-top: .9rem; }
 .feature-list {
   display: grid;
   gap: .6rem;
@@ -190,49 +204,12 @@ h1 span {
 .feature-list li { display: flex; align-items: center; gap: .65rem; }
 .feature-list .icon { color: var(--accent); }
 
-.setup h2 {
-  font-size: clamp(2.05rem, 5vw, 3.05rem);
-  line-height: 1.07;
-  font-weight: 730;
-  letter-spacing: -.05em;
-  text-wrap: balance;
-}
-.setup-copy p {
-  margin-top: .75rem;
-  color: var(--muted);
-  font-size: 1.075rem;
-  line-height: 1.55;
-}
-
-.setup { padding-bottom: clamp(3.5rem, 8vw, 6rem); }
-.setup-card {
-  display: grid;
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: clamp(1.8rem, 5vw, 4.25rem);
-  padding: clamp(1.2rem, 5.2vw, 3.75rem);
-  border: 1px solid #3a4f57;
-  border-radius: .85rem;
-  background: radial-gradient(ellipse at 0% 0%, #263c43, #1b2226 70%);
-}
-.setup-downloads { margin-top: 1.15rem; }
-.setup-steps { color: var(--muted); line-height: 1.55; }
-.setup-steps p + p { margin-top: .7rem; }
-.setup-steps code { color: #d8ebef; font: .875em/1.6 var(--mono); }
-.setup-steps pre {
-  margin-top: .65rem;
-  padding: .7rem .8rem;
-  border: 1px solid #364750;
-  border-radius: .48rem;
-  overflow-x: auto;
-  background: #12181c;
-}
 .site-footer { border-top: 1px solid #2e373c; }
 .footer { padding-block: 1.4rem; color: var(--muted); font-size: .875rem; }
 .footer .brand { font-size: 1rem; }
 
-@media (max-width: 48rem) {
-  .setup-card { grid-template-columns: 1fr; }
+@media (max-width: 40rem) {
+  .download-section { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 33rem) {
