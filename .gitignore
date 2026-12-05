@@ -1,0 +1,13 @@
+/build/
+/out/
+/cmake-build-*/
+/CMakeCache.txt
+/CMakeFiles/
+/CMakeUserPresets.json
+/Testing/
+/.vs/
+
+__pycache__/
+*.vcxproj.user
+
+/HANDOFF.md
