@@ -78,9 +78,9 @@
               <div class="review-titlebar">
                 <h3>Clipcam</h3>
                 <p class="review-status" data-video-message role="status"></p>
-                <div class="review-caption" data-caption hidden>
-                  <button class="caption-button" type="button" data-dismiss aria-label="Minimize preview" title="Minimize preview"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-                  <button class="caption-button caption-close" type="button" data-dismiss aria-label="Close preview" title="Close preview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                <div class="review-caption" aria-hidden="true">
+                  <span class="caption-glyph"><svg class="icon"><use href="#i-minus"/></svg></span>
+                  <span class="caption-glyph"><svg class="icon"><use href="#i-close"/></svg></span>
                 </div>
               </div>
               <video class="review-media" width="1280" height="720" preload="metadata" playsinline controls
@@ -117,9 +117,9 @@
                 <button class="capture-tool" style="--x:7" type="button" data-target="region" aria-pressed="true" aria-label="Region" title="Region"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg></button>
                 <button class="capture-tool" style="--x:44" type="button" data-target="window" aria-pressed="false" aria-label="Sample window" title="Sample window"><svg class="icon" aria-hidden="true"><use href="#i-window"/></svg></button>
                 <button class="capture-tool" style="--x:81" type="button" data-target="screen" aria-pressed="false" aria-label="Sample screen" title="Sample screen"><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg></button>
-                <button class="capture-tool" style="--x:239" type="button" data-save disabled aria-label="Save screenshot" title="Save screenshot"><svg class="icon" aria-hidden="true"><use href="#i-floppy"/></svg></button>
+                <span class="capture-tool" style="--x:239" aria-hidden="true"><svg class="icon"><use href="#i-floppy"/></svg></span>
                 <button class="capture-tool capture-copy" style="--x:276; --w:42" type="button" data-copy disabled aria-label="Copy screenshot" title="Copy screenshot"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
-                <button class="capture-tool" style="--x:322" type="button" data-dismiss aria-label="Cancel screenshot" title="Cancel screenshot"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                <span class="capture-tool" style="--x:322" aria-hidden="true"><svg class="icon"><use href="#i-close"/></svg></span>
 
                 <button class="capture-tool draw-tool" style="--x:7" type="button" data-draw="select" aria-pressed="true" aria-label="Select or move" title="Select or move"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg></button>
                 <button class="capture-tool draw-tool" style="--x:44" type="button" data-draw="pen" aria-pressed="false" aria-label="Pen" title="Pen"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg></button>
@@ -127,11 +127,8 @@
                 <button class="capture-tool draw-tool" style="--x:118" type="button" data-draw="ellipse" aria-pressed="false" aria-label="Ellipse" title="Ellipse"><svg class="icon" aria-hidden="true"><use href="#i-circle"/></svg></button>
                 <button class="capture-tool draw-tool" style="--x:155" type="button" data-draw="line" aria-pressed="false" aria-label="Line" title="Line"><svg class="icon" aria-hidden="true"><use href="#i-line"/></svg></button>
                 <button class="capture-tool draw-tool" style="--x:192" type="button" data-draw="arrow" aria-pressed="false" aria-label="Arrow" title="Arrow"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-                <label class="capture-tool draw-tool outline-tool" style="--x:238" title="Outline color">
-                  <svg class="icon" aria-hidden="true"><use href="#i-outline"/></svg>
-                  <input type="color" data-outline value="#ff414e" aria-label="Outline color">
-                </label>
-                <button class="capture-tool draw-tool fill-tool" style="--x:275" type="button" data-fill aria-pressed="false" aria-label="Fill shapes" title="Fill shapes"><svg class="icon" aria-hidden="true"><use href="#i-fill"/></svg></button>
+                <button class="capture-tool draw-tool ink-tool" style="--x:238; --ink: #ff414e" type="button" data-paint="outline" aria-expanded="false" aria-haspopup="dialog" aria-controls="ink-palette" aria-label="Outline" title="Outline"><svg class="icon" aria-hidden="true"><use href="#i-outline"/></svg></button>
+                <button class="capture-tool draw-tool ink-tool" style="--x:275" type="button" data-paint="fill" data-none aria-expanded="false" aria-haspopup="dialog" aria-controls="ink-palette" aria-label="Fill" title="Fill"><svg class="icon" aria-hidden="true"><use href="#i-fill"/></svg></button>
                 <button class="capture-tool draw-tool" style="--x:322" type="button" data-undo disabled aria-label="Undo last mark" title="Undo last mark"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
               </div>
               <div class="capture-surface">
@@ -141,11 +138,30 @@
                   <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
                 </div>
               </div>
+              <div class="ink-palette" id="ink-palette" role="dialog" aria-labelledby="ink-title" hidden>
+                <div class="ink-heading">
+                  <p id="ink-title">Outline</p>
+                  <label class="ink-custom">
+                    Custom color…
+                    <input type="color" value="#ff414e" aria-label="Custom color">
+                  </label>
+                </div>
+                <div class="ink-swatches" role="group" aria-label="Colors"></div>
+                <label class="ink-slider">
+                  <span>Opacity</span><span data-opacity-value>100%</span>
+                  <input type="range" min="0" max="100" value="100" data-opacity aria-label="Opacity">
+                </label>
+                <label class="ink-slider" data-thickness-row>
+                  <span>Thickness</span><span data-thickness-value>4 px</span>
+                  <input type="range" min="1" max="32" value="4" data-thickness aria-label="Thickness">
+                </label>
+                <svg class="ink-sample" viewBox="0 0 236 59" aria-hidden="true">
+                  <path data-outline-sample d="M23.6 29.5C55.7 8.9 84 8.9 118 29.5S180.3 50.1 212.4 29.5" fill="none" stroke-linecap="round"/>
+                  <path data-fill-sample d="M23.6 21.8C55.7 1.2 84 1.2 118 21.8S180.3 42.4 212.4 21.8V37.2C180.3 57.8 152 57.8 118 37.2S55.7 16.6 23.6 37.2Z" hidden/>
+                </svg>
+              </div>
             </div>
-            <p class="demo-note" role="status" data-image-message>Drag a region or choose a drawing tool. Use Copy or Save when you’re done.</p>
-          </div>
-          <div class="demo-closed" data-demo-closed hidden>
-            <button class="button secondary" type="button" data-reopen>Reopen demo</button>
+            <p class="demo-note" role="status" data-image-message>Drag a region or choose a drawing tool. Use Copy when you’re done.</p>
           </div>
         </section>
       </div>
@@ -192,11 +208,11 @@
       <div class="setup-card">
         <div class="setup-copy">
           <h2 id="setup-title">Get ClipCam</h2>
-          <p>Build ClipCam from source on Windows 11.</p>
-          <a class="button secondary" href="https://github.com/dustinlacewell/clipcam"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>View source on GitHub</a>
+          <p>Extract the Windows ZIP and run ClipCam. The ZIP includes FFmpeg for video.</p>
+          <a class="button secondary" href="https://github.com/dustinlacewell/clipcam/releases"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Windows releases</a>
         </div>
         <div class="setup-steps">
-          <p>Install the Visual Studio 2022 C++ desktop tools, CMake, the Windows 11 SDK, and a full FFmpeg build. Put <code>ffmpeg</code> and <code>ffprobe</code> on your PATH.</p>
+          <p>To build from source, install the Visual Studio 2022 C++ desktop tools, CMake, the Windows 11 SDK, and a full FFmpeg build. Put <code>ffmpeg</code> and <code>ffprobe</code> on your PATH.</p>
           <p>Run these commands in PowerShell from the ClipCam folder.</p>
           <pre><code>.\build.ps1
 .\build\Release\ClipCam.exe</code></pre>

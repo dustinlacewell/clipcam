@@ -37,16 +37,28 @@ std::wstring quote_arg(const std::wstring& s) {
     out.append(2 * slashes, L'\\');
     return out + L"\"";
 }
-Child::Child(const wchar_t* executable, const Args& args, const fs::path& log, const fs::path& work) {
-    // Search PATH only. Capture directories and the current directory are not tool roots.
+static fs::path encoder_path(const wchar_t* executable) {
     std::vector<wchar_t> env(32768), path(32768);
+    DWORD length = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
+    if (length && length < path.size()) {
+        auto tools = fs::path(path.data()).parent_path() / L"ffmpeg";
+        std::error_code error;
+        if (fs::is_regular_file(tools / L"ffmpeg.exe", error) &&
+            fs::is_regular_file(tools / L"ffprobe.exe", error))
+            return tools / executable;
+    }
+    // Source builds can use PATH. Capture directories and the current directory are not tool roots.
     DWORD n = GetEnvironmentVariableW(L"PATH", env.data(), DWORD(env.size()));
     if (!n || n >= env.size())
         throw Error("Cannot read PATH.");
     DWORD found = SearchPathW(env.data(), executable, nullptr, DWORD(path.size()), path.data(), nullptr);
     if (!found || found >= path.size())
         throw Error("Install FFmpeg with ffmpeg.exe and ffprobe.exe on PATH.");
-    std::wstring cmd = quote_arg(path.data());
+    return fs::path(path.data());
+}
+Child::Child(const wchar_t* executable, const Args& args, const fs::path& log, const fs::path& work) {
+    auto path = encoder_path(executable);
+    std::wstring cmd = quote_arg(path.native());
     for (auto& a : args)
         cmd += L" " + quote_arg(a);
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -88,7 +100,7 @@ Child::Child(const wchar_t* executable, const Args& args, const fs::path& log, c
     if (!SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
         throw Error("Cannot prepare encoder job.");
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(path.data(), cmd.data(), nullptr, nullptr, TRUE,
+    if (!CreateProcessW(path.c_str(), cmd.data(), nullptr, nullptr, TRUE,
                         EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr,
                         work.c_str(), &si.StartupInfo, &pi))
         throw Error("Cannot start FFmpeg.");

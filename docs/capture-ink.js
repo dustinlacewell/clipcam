@@ -10,11 +10,19 @@ function paintPen(context, [first, ...rest]) {
   context.stroke();
 }
 
+export function paintOpacity(paint) {
+  return paint.enabled ? paint.opacity / 100 : 0;
+}
+
 export function paintMark(context, mark) {
-  context.strokeStyle = context.fillStyle = mark.color;
-  context.lineWidth = 4;
+  const { outline, fill, width } = mark.ink;
+  const outlineAlpha = paintOpacity(outline);
+  context.strokeStyle = outline.color;
+  context.lineWidth = width;
   context.lineJoin = context.lineCap = "round";
   if (mark.tool === "pen") {
+    context.globalAlpha = outlineAlpha;
+    context.fillStyle = outline.color;
     paintPen(context, mark.points);
     return;
   }
@@ -39,6 +47,14 @@ export function paintMark(context, mark) {
       }
     }
   }
-  if (mark.fill) context.fill();
-  context.stroke();
+  const isShape = mark.tool === "rectangle" || mark.tool === "ellipse";
+  if (isShape && paintOpacity(fill) > 0) {
+    context.globalAlpha = paintOpacity(fill);
+    context.fillStyle = fill.color;
+    context.fill();
+  }
+  if (outlineAlpha > 0) {
+    context.globalAlpha = outlineAlpha;
+    context.stroke();
+  }
 }

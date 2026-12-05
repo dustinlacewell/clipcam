@@ -20,12 +20,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the FFmpeg build recipes
+        uses: actions/checkout@v6
+        with:
+          repository: microsoft/vcpkg
+          ref: 486a3d0c50d99d9a58d1bbe479a846f62d831c6f
+          path: out/ffmpeg-vcpkg
+          persist-credentials: false
+
       - name: Build Windows x64
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cmake -S . -B out/release-build -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build out/release-build --config Release --target ClipCam --parallel
+
+      - name: Build and package FFmpeg
+        shell: pwsh
+        run: |
+          ./tools/ffmpeg/package.ps1 -VcpkgRoot out/ffmpeg-vcpkg `
+            -PackageDirectory out/release-package -SourceArchive out/ClipCam-ffmpeg-source.zip
 
       - name: Package Windows x64
         shell: pwsh
@@ -35,11 +49,13 @@ jobs:
           Copy-Item -LiteralPath assets/lucide/LICENSE -Destination out/release-package/Lucide-LICENSE.txt
           Compress-Archive -Path out/release-package/* -DestinationPath out/ClipCam-windows-x64.zip -Force
 
-      - name: Upload the Windows ZIP
+      - name: Upload the Windows ZIP and FFmpeg sources
         uses: actions/upload-artifact@v7
         with:
           name: ClipCam-windows-x64
-          path: out/ClipCam-windows-x64.zip
+          path: |
+            out/ClipCam-windows-x64.zip
+            out/ClipCam-ffmpeg-source.zip
           if-no-files-found: error
           overwrite: true
 
@@ -54,19 +70,20 @@ jobs:
         with:
           name: ClipCam-windows-x64
 
-      - name: Attach the ZIP to a draft release
+      - name: Attach the ZIPs to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          assets=(ClipCam-windows-x64.zip ClipCam-ffmpeg-source.zip)
           if release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1); then
             if [[ "$release" == true ]]; then
-              gh release upload "$RELEASE_TAG" ClipCam-windows-x64.zip --repo "$GITHUB_REPOSITORY" --clobber
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             else
               echo "Release $RELEASE_TAG is already published."
             fi
           elif [[ "$release" == "release not found" ]]; then
-            gh release create "$RELEASE_TAG" ClipCam-windows-x64.zip --repo "$GITHUB_REPOSITORY" \
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --draft --generate-notes --title "ClipCam $RELEASE_TAG"
           else
             printf '%s\n' "$release" >&2
