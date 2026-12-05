@@ -1,41 +1,47 @@
 #pragma once
 #include "geometry.h"
+#include <cmath>
 #include <cstdint>
 
 namespace cc {
 enum TimelineHit { NoTimelineHit, TrimStart, TrimEnd, Playhead, TimelineTrack };
 
 struct ReviewTimelineLayout {
-    Box bounds, track, trimStart, trimEnd, playheadHit;
-    Point playhead;
-    int playheadRadius, hoverRadius;
+    Box track, ruler, trimStart, trimEnd, playheadHit;
+    int start, end, playhead, dpi;
+    double duration;
 
-    ReviewTimelineLayout(Box lane, int start, int end, int current, int dpi) : bounds(lane) {
-        auto px = [dpi](int value) { return (value * dpi + 48) / 96; };
-        int center = (lane.t + lane.b) / 2;
-        int handleHalfHeight = px(15), handleWidth = 2 * px(4);
-        track = {lane.l, center - px(3), lane.r, center + px(3)};
-        trimStart = {start - handleWidth, center - handleHalfHeight, start, center + handleHalfHeight};
-        trimEnd = {end, center - handleHalfHeight, end + handleWidth, center + handleHalfHeight};
-        playhead = {current, center};
-        playheadRadius = px(6);
-        hoverRadius = px(7);
-        playheadHit = {current - hoverRadius, playhead.y - hoverRadius,
-                       current + hoverRadius + 1, playhead.y + hoverRadius + 1};
-        ++bounds.r;
+    ReviewTimelineLayout(Box lane, double length, double in, double out, double current, int scale)
+        : track(lane), dpi(scale), duration(length) {
+        start = x_at(in);
+        end = x_at(out);
+        playhead = x_at(current);
+        ruler = {lane.l, lane.t - px(26), lane.r, lane.t};
+        trimStart = {start - px(13), lane.t, start, lane.b};
+        trimEnd = {end, lane.t, end + px(13), lane.b};
+        playheadHit = {playhead - px(5), lane.t - px(8), playhead + px(6), lane.b};
     }
-
+    int px(int value) const {
+        return (value * dpi + 48) / 96;
+    }
+    int x_at(double seconds) const {
+        return track.l + int(std::lround(track.width() * std::clamp(seconds / duration, 0.0, 1.0)));
+    }
+    double time_at(int x) const {
+        return std::clamp((x - double(track.l)) / std::max(1, track.width()), 0.0, 1.0) * duration;
+    }
+    int tile_count() const {
+        return std::clamp((track.width() + px(47)) / px(96), 1, 32);
+    }
     TimelineHit hit(Point p) const {
-        if (playheadHit.contains(p)) {
-            int dx = p.x - playhead.x, dy = p.y - playhead.y;
-            if (dx * dx + dy * dy <= hoverRadius * hoverRadius)
-                return Playhead;
-        }
+        // The trim gates stay draggable when the playhead sits on a trim boundary.
         if (trimStart.contains(p))
             return TrimStart;
         if (trimEnd.contains(p))
             return TrimEnd;
-        return bounds.contains(p) ? TimelineTrack : NoTimelineHit;
+        if (playheadHit.contains(p) && p.x >= track.l && p.x <= track.r)
+            return Playhead;
+        return track.contains(p) || ruler.contains(p) ? TimelineTrack : NoTimelineHit;
     }
 };
 

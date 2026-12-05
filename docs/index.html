@@ -7,7 +7,7 @@
   <meta name="description" content="ClipCam is a Windows 11 tray app for screen recordings and screenshots. Trim clips, mark up screenshots, and paste straight from your clipboard.">
   <title>ClipCam — Screen capture for Windows 11</title>
   <link rel="icon" href="./assets/clipcam.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./site.css?v=ce629cf">
   <link rel="stylesheet" href="./demo.css">
   <script type="module" src="./demo.js"></script>
 </head>
@@ -83,32 +83,45 @@
                 </div>
               </div>
               <div class="review-media">
-                <img data-clip-image src="./assets/lookout.webp" width="1280" height="720" alt="Fire lookout at sunrise">
+                <video data-clip src="./assets/lookout.mp4" poster="./assets/lookout.webp" width="1280" height="720" muted playsinline preload="metadata" aria-label="Fire lookout at sunrise"></video>
               </div>
               <div class="review-controls" hidden>
-                <div class="review-buttons" role="group" aria-label="Playback">
-                  <button class="review-button" type="button" data-play aria-label="Play" title="Play"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
-                  <button class="review-button" type="button" disabled aria-label="This sample has no audio" title="This sample has no audio"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+                <div class="timeline" role="group" aria-label="Video timeline">
+                  <div class="timeline-ruler" aria-hidden="true"></div>
+                  <div class="timeline-filmstrip">
+                    <canvas aria-hidden="true"></canvas>
+                    <div class="timeline-shade" aria-hidden="true"></div>
+                    <div class="timeline-selection" aria-hidden="true"></div>
+                    <span class="trim-gate trim-gate-start" data-trim="start" aria-hidden="true"></span>
+                    <span class="trim-gate trim-gate-end" data-trim="end" aria-hidden="true"></span>
+                    <span class="timeline-playhead" aria-hidden="true"></span>
+                    <span class="timeline-skimmer" aria-hidden="true" hidden></span>
+                  </div>
+                  <input class="timeline-input scrub" type="range" min="0" max="12" step="0.01" value="0" aria-label="Seek">
+                  <input class="timeline-input trim-start" type="range" min="0" max="12" step="0.01" value="0" aria-label="Trim start">
+                  <input class="timeline-input trim-end" type="range" min="0" max="12" step="0.01" value="12" aria-label="Trim end">
+                  <div class="timeline-preview" aria-hidden="true" hidden>
+                    <video data-preview-frame width="1280" height="720" muted playsinline></video>
+                    <span data-preview-time></span>
+                  </div>
                 </div>
-                <div class="review-timeline">
+                <div class="review-transport">
+                  <div class="review-buttons" role="group" aria-label="Playback">
+                    <button class="review-button" type="button" data-play aria-label="Play" title="Play"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+                    <button class="review-button" type="button" disabled aria-label="This sample has no audio" title="This sample has no audio"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+                  </div>
                   <div class="review-times">
-                    <span><span data-current>0:00</span> / <span data-duration>0:12</span></span>
-                    <span>Trim&nbsp; <span data-selection>0:00.00 – 0:12.00</span></span>
+                    <span><span data-current>0:00.00</span> / <span data-duration>0:12.00</span></span>
+                    <span class="review-selection"><span data-selection>0:00.00 – 0:12.00</span><span data-kept>0:12.00 kept</span></span>
                   </div>
-                  <div class="timeline">
-                    <div class="timeline-track" aria-hidden="true"></div>
-                    <input class="scrub" type="range" min="0" max="12" step="0.01" value="0" aria-label="Seek">
-                    <input class="trim-handle trim-start" type="range" min="0" max="12" step="0.01" value="0" aria-label="Trim start">
-                    <input class="trim-handle trim-end" type="range" min="0" max="12" step="0.01" value="12" aria-label="Trim end">
+                  <div class="review-buttons" role="group" aria-label="Video export">
+                    <button class="review-button review-copy" type="button" disabled aria-label="Copy video in the Windows app" title="Copy video in the Windows app"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
+                    <button class="review-button" type="button" disabled aria-label="Save video in the Windows app" title="Save video in the Windows app"><svg class="icon" aria-hidden="true"><use href="#i-floppy"/></svg></button>
                   </div>
-                </div>
-                <div class="review-buttons" role="group" aria-label="Video export">
-                  <button class="review-button review-copy" type="button" disabled aria-label="Copy video in the Windows app" title="Copy video in the Windows app"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
-                  <button class="review-button" type="button" disabled aria-label="Save video in the Windows app" title="Save video in the Windows app"><svg class="icon" aria-hidden="true"><use href="#i-floppy"/></svg></button>
                 </div>
               </div>
             </div>
-            <p class="demo-note">Drag the trim handles, then play the selection. Use the Windows app to copy or save video.</p>
+            <p class="demo-note">Hover over the filmstrip to preview a frame. Drag the mint handles to trim, then play your selection. Copy and save clips in the Windows app.</p>
           </div>
 
           <div id="image-demo" hidden>

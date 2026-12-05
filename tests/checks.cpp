@@ -36,18 +36,17 @@ static void contracts() {
     review = centered_review_window(display, work, 980, 1080);
     require(review.t == work.t && review.b == work.b, "review fits above the taskbar");
     for (int dpi : {96, 120, 144, 192}) {
-        for (int time : {170, 173}) {
-            ReviewTimelineLayout timeline({100, 0, 200, 80}, 170, 173, time, dpi);
-            require(timeline.trimStart.r == 170 && timeline.trimEnd.l == 173,
-                    "trim handles mark the range with their inside edges");
-            require(timeline.playhead.y == (timeline.track.t + timeline.track.b) / 2,
-                    "playhead stays centered on the track");
-            int handleY = timeline.playhead.y - timeline.hoverRadius - 1;
-            require(timeline.hit({169, handleY}) == TrimStart &&
-                        timeline.hit({171, handleY}) == TimelineTrack &&
-                        timeline.hit({173, handleY}) == TrimEnd &&
-                        timeline.hit(timeline.playhead) == Playhead,
-                    "each handle and the selected track can be grabbed independently");
+        for (double time : {7.0, 7.3}) {
+            ReviewTimelineLayout timeline({100, 40, 200, 120}, 10., 7., 7.3, time, dpi);
+            require(timeline.trimStart.r == 170 && timeline.trimEnd.l == 173 &&
+                        timeline.x_at(timeline.time_at(173)) == 173,
+                    "trim gates and mouse time share the filmstrip scale");
+            require(timeline.hit({169, 60}) == TrimStart && timeline.hit({173, 60}) == TrimEnd &&
+                        timeline.hit({timeline.playhead, timeline.track.t - 2}) == Playhead &&
+                        timeline.hit({110, timeline.ruler.t}) == TimelineTrack,
+                    "both gates can be grabbed at the playhead and the ruler can be scrubbed");
+            require(timeline.time_at(90) == 0. && timeline.time_at(210) == 10.,
+                    "scrubbing clamps at both filmstrip ends");
         }
     }
     auto badge = centered_badge(display, 100);

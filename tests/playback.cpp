@@ -1,5 +1,6 @@
 #include "fit.h"
 #include "media_fixture.h"
+#include "review_thumbnails.h"
 #include "review_video.h"
 #include <mfapi.h>
 #include <mfmediaengine.h>
@@ -129,6 +130,33 @@ int main() {
                             frames.present(window, *engine.Get());
                         return !engine->IsSeeking();
                     }, events->failed), "Seek to clip end stayed busy");
+            {
+                ReviewThumbnails thumbnails(window, input, 2.0);
+                thumbnails.set_strip_size(3);
+                require(wait_for([&] {
+                            auto tiles = thumbnails.strip();
+                            return std::all_of(tiles.begin(), tiles.end(), [](auto& tile) { return bool(tile); });
+                        }, events->failed), "Review filmstrip did not finish decoding");
+                auto tiles = thumbnails.strip();
+                require(tiles.size() == 3 && tiles.front()->pixels != tiles.back()->pixels,
+                        "Filmstrip tiles show different positions in a long GOP");
+                thumbnails.request_preview(2.0);
+                require(wait_for([&] { return bool(thumbnails.preview()); }, events->failed),
+                        "Hover at the end of the filmstrip should show the final frame");
+                auto ending = thumbnails.preview();
+                require(ending->width > tiles[0]->width && ending->width * 9 == ending->height * 16,
+                        "Hover uses a higher-resolution frame with the source aspect ratio");
+                thumbnails.request_preview(0.15);
+                require(wait_for([&] { return thumbnails.preview() != ending; }, events->failed),
+                        "Hover can scrub backward from the end of a clip");
+                require(thumbnails.preview() && thumbnails.preview()->pixels != ending->pixels,
+                        "Hover returns the requested frame after seeking backward");
+                require(engine->IsPaused() && std::abs(engine->GetCurrentTime() - engine->GetDuration()) < .05,
+                        "Filmstrip and hover decoding leave playback position unchanged");
+                thumbnails.request_preview({});
+                require(!thumbnails.preview(), "Leaving the timeline clears the preview");
+                thumbnails.set_strip_size(6);
+            }
             engine->Shutdown();
         }
         DestroyWindow(window);

@@ -1,6 +1,6 @@
 #include "trim.h"
 #include "capture_chrome.h"
-#include "review_geometry.h"
+#include "review_timeline.h"
 #include "review_video.h"
 #include <mfapi.h>
 #include <mfmediaengine.h>
@@ -28,7 +28,7 @@ constexpr int minimize_id = 5, close_id = 7;
 constexpr int title_height = 46, caption_button_width = 46, caption_button_count = 2;
 constexpr COLORREF background = RGB(23, 23, 23), text_color = RGB(236, 236, 236);
 constexpr COLORREF window_border = RGB(40, 40, 40), title_divider = RGB(15, 15, 15);
-constexpr COLORREF trim_color = RGB(169, 169, 169), trim_hover = RGB(250, 250, 250);
+constexpr COLORREF dock_background = RGB(25, 28, 31);
 
 class Notify : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IMFMediaEngineNotify> {
   public:
@@ -63,11 +63,14 @@ struct Review {
     SIZE paintCapacity{};
     RECT videoBounds{};
     ReviewVideo frames;
+    std::unique_ptr<ReviewThumbnails> thumbnails;
+    ReviewPreview preview;
     ComPtr<IMFMediaEngine> engine;
     ComPtr<Notify> notify;
     fs::path source;
     double duration{}, start{}, end{};
     TimelineHit drag{}, hovered{};
+    std::optional<double> hoverTime;
     int resizeEdge{};
     RECT resizeOrigin{};
     POINT resizeCursor{};
@@ -80,6 +83,7 @@ struct Review {
     std::wstring message;
 
     ~Review() {
+        thumbnails.reset();
         if (notify)
             notify->target = nullptr;
         if (engine)
@@ -136,14 +140,11 @@ struct Review {
         font = next;
         smallFont = secondaryFont;
     }
-    RECT timeline() const {
+    ReviewTimelineLayout timeline() const {
         RECT client{};
         GetClientRect(window, &client);
-        return {px(110), client.bottom - px(57), client.right - px(110), client.bottom - px(19)};
-    }
-    double position(int x) const {
-        auto r = timeline();
-        return std::clamp((x - double(r.left)) / std::max(1L, r.right - r.left), 0.0, 1.0) * duration;
+        return {{px(30), client.bottom - px(121), client.right - px(30), client.bottom - px(65)},
+                duration, start, end, current(), int(GetDpiForWindow(window))};
     }
     double current() const {
         if (drag || seeking || pendingSeek)
@@ -151,19 +152,39 @@ struct Review {
         auto time = engine ? engine->GetCurrentTime() : 0;
         return std::isfinite(time) ? std::clamp(time, 0.0, duration) : 0;
     }
-    ReviewTimelineLayout timeline_layout(RECT lane) const {
-        auto x_for = [&](double value) {
-            return lane.left + int((lane.right - lane.left) * std::clamp(value / duration, 0.0, 1.0));
-        };
-        return {{lane.left, lane.top, lane.right, lane.bottom}, x_for(start), x_for(end), x_for(current()),
-                int(GetDpiForWindow(window))};
-    }
     void invalidate_timeline() const {
-        auto area = timeline();
-        area.left -= px(12);
-        area.right += px(12);
-        area.top -= px(22);
+        RECT area{};
+        GetClientRect(window, &area);
+        area.top = area.bottom - px(review_timeline_height);
         InvalidateRect(window, &area, FALSE);
+    }
+    void refresh_preview() {
+        if (hoverTime && thumbnails && IsWindowVisible(window) && !IsIconic(window)) {
+            auto marks = timeline();
+            preview.show(window, marks, marks.x_at(*hoverTime), *hoverTime, thumbnails->preview());
+        }
+    }
+    void skim(TimelineHit hit, std::optional<double> time = {}) {
+        if (hit == hovered && time == hoverTime)
+            return;
+        hovered = hit;
+        hoverTime = time;
+        if (thumbnails)
+            thumbnails->request_preview(time);
+        if (time)
+            refresh_preview();
+        else
+            preview.hide();
+        invalidate_timeline();
+    }
+    void hover_at(POINT p) {
+        auto marks = timeline();
+        auto hit = marks.hit({p.x, p.y});
+        if (hit) {
+            double time = hit == TrimStart ? start : hit == TrimEnd ? end : marks.time_at(p.x);
+            skim(hit, time);
+        } else
+            skim(NoTimelineHit);
     }
     void submit_seek() {
         if (!engine || seeking || !pendingSeek ||
@@ -186,7 +207,7 @@ struct Review {
     void resume_playback() {
         if (resumeWhenReady) {
             resumeWhenReady = false;
-            if (requestedTime < end && engine)
+            if (requestedTime >= start && requestedTime < end && engine)
                 engine->Play();
         }
     }
@@ -200,10 +221,10 @@ struct Review {
         invalidate_timeline();
     }
     void drag_to(int x) {
-        double time = position(x);
+        auto marks = timeline();
+        double time = marks.time_at(x);
         if (drag != Playhead) {
-            auto track = timeline();
-            time = dragAnchorTime + (x - dragAnchorX) * duration / std::max(1L, track.right - track.left);
+            time = dragAnchorTime + (x - dragAnchorX) * duration / std::max(1, marks.track.width());
             double gap = std::min(0.05, duration / 2);
             if (drag == TrimStart)
                 time = start = std::clamp(time, 0.0, end - gap);
@@ -212,6 +233,7 @@ struct Review {
         }
         if (time != requestedTime)
             seek(time);
+        skim(drag, time);
     }
     void finish_drag() {
         drag = NoTimelineHit;
@@ -222,12 +244,7 @@ struct Review {
         invalidate_timeline();
     }
     TimelineHit hit_timeline(POINT p) const {
-        auto lane = timeline();
-        auto hitArea = lane;
-        InflateRect(&hitArea, px(10), 0);
-        if (!PtInRect(&hitArea, p))
-            return NoTimelineHit;
-        return timeline_layout(lane).hit({p.x, p.y});
+        return timeline().hit({p.x, p.y});
     }
     void render_video(bool refresh = false) {
         framePending |= refresh;
@@ -250,10 +267,12 @@ struct Review {
         RECT bounds{};
         GetWindowRect(window, &bounds);
         int currentWidth = bounds.right - bounds.left, currentHeight = bounds.bottom - bounds.top;
-        Box available{px(12), px(title_height) + 1, currentWidth - px(12), currentHeight - px(82)};
+        Box available{px(12), px(title_height) + 1, currentWidth - px(12),
+                      currentHeight - px(review_timeline_height + 8)};
         auto fitted = centered_video(available, int(width), int(height));
         int nextWidth = std::min(currentWidth, std::max(px(480), fitted.width() + px(24)));
-        int nextHeight = std::min(currentHeight, std::max(px(360), fitted.height() + px(title_height + 82) + 1));
+        int nextHeight = std::min(currentHeight, std::max(px(360),
+            fitted.height() + px(title_height + review_timeline_height + 8) + 1));
         auto next = review_bounds(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), nextWidth, nextHeight);
         SetWindowPos(window, nullptr, next.l, next.t, next.width(), next.height(), SWP_NOZORDER | SWP_NOACTIVATE);
     }
@@ -272,11 +291,12 @@ struct Review {
                      SWP_NOZORDER | SWP_NOACTIVATE);
     }
     void layout() {
+        skim(NoTimelineHit);
         RECT c{};
         GetClientRect(window, &c);
         int barHeight = px(title_height);
         Box available{px(12), barHeight + 1, std::max(px(13), int(c.right) - px(12)),
-                      std::max(barHeight + 2, int(c.bottom) - px(82))};
+                      std::max(barHeight + 2, int(c.bottom) - px(review_timeline_height + 8))};
         DWORD x{}, y{};
         if (engine)
             engine->GetVideoAspectRatio(&x, &y);
@@ -286,7 +306,7 @@ struct Review {
             HWND control;
             int x, y, width, height;
         };
-        int row = c.bottom - px(57), button = px(38);
+        int row = c.bottom - px(52), button = px(38);
         int captionWidth = px(caption_button_width);
         int captionsLeft = c.right - caption_button_count * captionWidth;
         const Placement positions[]{
@@ -308,6 +328,8 @@ struct Review {
         if (!layout || !EndDeferWindowPos(layout))
             for (auto [control, left, top, width, height] : positions)
                 SetWindowPos(control, nullptr, left, top, width, height, flags);
+        if (thumbnails)
+            thumbnails->set_strip_size(timeline().tile_count());
         InvalidateRect(window, nullptr, FALSE);
     }
     void export_range(bool saveFile) {
@@ -317,21 +339,6 @@ struct Review {
     }
 };
 
-std::wstring time_text(double seconds, bool precise = false) {
-    int hundredths = std::max(0, int(std::round(seconds * 100)));
-    int total = hundredths / 100;
-    wchar_t buffer[32]{};
-    if (total >= 3600)
-        swprintf_s(buffer, L"%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60);
-    else
-        swprintf_s(buffer, L"%d:%02d", total / 60, total % 60);
-    std::wstring result = buffer;
-    if (precise) {
-        swprintf_s(buffer, L".%02d", hundredths % 100);
-        result += buffer;
-    }
-    return result;
-}
 void color_rect(HDC dc, RECT r, COLORREF color) {
     SetDCBrushColor(dc, color);
     FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
@@ -364,7 +371,7 @@ void draw_button(const DRAWITEMSTRUCT& item, Review& review) {
         auto fill = primary ? RGB(224, 224, 224) : RGB(40, 40, 40);
         if (pressed)
             fill = primary ? RGB(190, 190, 190) : RGB(62, 62, 62);
-        color_rect(dc, r, background);
+        color_rect(dc, r, dock_background);
         chrome::plate(dc, {r.left + 1, r.top + 1, r.right - 1, r.bottom - 1}, review.px(9), fill,
                       focus ? RGB(205, 205, 205) : primary ? fill : RGB(70, 70, 70));
     }
@@ -422,36 +429,39 @@ void paint(Review& review) {
     InflateRect(&border, 1, 1);
     SetDCBrushColor(dc, RGB(102, 102, 102));
     FrameRect(dc, &border, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-    auto r = review.timeline();
-    auto layout = review.timeline_layout(r);
-    RECT track{layout.track.l, layout.track.t, layout.track.r, layout.track.b};
-    color_rect(dc, track, RGB(65, 65, 65));
-    auto head = layout.playhead;
-    RECT selected{layout.trimStart.r, track.top, layout.trimEnd.l, track.bottom};
-    color_rect(dc, selected, RGB(91, 91, 91));
-    RECT progress{track.left, track.top, head.x, track.bottom};
-    color_rect(dc, progress, RGB(216, 216, 216));
-    for (auto [id, handle] : {std::pair{TrimStart, layout.trimStart}, std::pair{TrimEnd, layout.trimEnd}}) {
-        auto color = review.hovered == id || review.drag == id ? trim_hover : trim_color;
-        chrome::plate(dc, handle, review.px(4), color, color);
-    }
-    bool headActive = review.hovered == Playhead || review.drag == Playhead;
-    auto headColor = headActive ? RGB(255, 255, 255) : RGB(230, 230, 230);
-    int radius = headActive ? layout.hoverRadius : layout.playheadRadius;
-    SetDCBrushColor(dc, headColor);
-    auto oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
-    auto oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-    Ellipse(dc, head.x - radius, head.y - radius, head.x + radius + 1, head.y + radius + 1);
-    SelectObject(dc, oldPen);
-    SelectObject(dc, oldBrush);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(180, 180, 180));
+    RECT dock{client.left, client.bottom - review.px(review_timeline_height), client.right, client.bottom};
     auto old = SelectObject(dc, review.smallFont);
-    auto elapsed = time_text(review.current()) + L" / " + time_text(review.duration);
-    RECT elapsedRect{r.left, r.top - review.px(18), r.right, r.top};
-    DrawTextW(dc, elapsed.c_str(), -1, &elapsedRect, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    auto range = L"Trim  " + time_text(review.start, true) + L"  –  " + time_text(review.end, true);
-    DrawTextW(dc, range.c_str(), -1, &elapsedRect, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+    if (RectVisible(dc, &dock)) {
+        color_rect(dc, dock, dock_background);
+        color_rect(dc, {dock.left, dock.top, dock.right, dock.top + 1}, RGB(50, 55, 60));
+        auto layout = review.timeline();
+        std::optional<int> hoverX;
+        if (review.hoverTime)
+            hoverX = layout.x_at(*review.hoverTime);
+        draw_review_timeline(dc, layout, review.drag ? review.drag : review.hovered, hoverX,
+                             review.thumbnails ? review.thumbnails->strip() : std::vector<ReviewThumbnailPtr>{});
+
+        auto elapsed = time_text(review.current(), true) + L" / " + time_text(review.duration, true);
+        auto kept = time_text(review.end - review.start, true) + L" kept";
+        auto range = time_text(review.start, true) + L"  \u2013  " + time_text(review.end, true) + L"    \u00b7    " + kept;
+        RECT elapsedRect{review.px(110), client.bottom - review.px(52), client.right - review.px(110),
+                         client.bottom - review.px(14)};
+        RECT selectionRect = elapsedRect;
+        RECT measure{};
+        DrawTextW(dc, elapsed.c_str(), -1, &measure, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        selectionRect.left += measure.right + review.px(16);
+        measure = {};
+        DrawTextW(dc, range.c_str(), -1, &measure, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        SetTextColor(dc, text_color);
+        DrawTextW(dc, elapsed.c_str(), -1, &elapsedRect, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        if (selectionRect.right > selectionRect.left) {
+            SetTextColor(dc, RGB(154, 230, 211));
+            auto& label = measure.right <= selectionRect.right - selectionRect.left ? range : kept;
+            DrawTextW(dc, label.c_str(), -1, &selectionRect,
+                      DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+        }
+    }
+    SetTextColor(dc, RGB(180, 180, 180));
     RECT messageRect{client.left + review.px(170), 0, captionsLeft - review.px(12), barHeight};
     if (messageRect.right > messageRect.left)
         DrawTextW(dc, review.message.c_str(), -1, &messageRect,
@@ -517,6 +527,8 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_NCACTIVATE:
         return DefWindowProcW(h, msg, w, IsIconic(h) ? l : -1);
     case WM_ACTIVATE:
+        if (LOWORD(w) == WA_INACTIVE)
+            review->skim(NoTimelineHit);
         if (LOWORD(w) == WA_INACTIVE && review->openingOnTop && IsWindowVisible(h)) {
             review->openingOnTop = false;
             SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -537,14 +549,19 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             return 0;
         break;
     case WM_ENTERSIZEMOVE:
+        review->skim(NoTimelineHit);
         review->userAdjusted = true;
         break;
     case WM_ERASEBKGND:
         return 1;
     case WM_SIZE:
-        if (review->video && w != SIZE_MINIMIZED)
+        if (w == SIZE_MINIMIZED)
+            review->skim(NoTimelineHit);
+        else if (review->video)
             review->layout();
         return 0;
+    case WM_GETFONT:
+        return reinterpret_cast<LRESULT>(review->smallFont);
     case WM_DPICHANGED: {
         auto suggested = reinterpret_cast<RECT*>(l);
         review->update_fonts();
@@ -569,6 +586,10 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 review->invalidate_timeline();
             }
         }
+        return 0;
+    case review_thumbnails_msg:
+        review->invalidate_timeline();
+        review->refresh_preview();
         return 0;
     case media_event:
         if (w == MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA) {
@@ -602,7 +623,7 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             return 0;
         if (LOWORD(w) == play_id && review->engine) {
             if (review->engine->IsPaused()) {
-                if (review->current() >= review->end) {
+                if (review->current() < review->start || review->current() >= review->end) {
                     review->resumeWhenReady = true;
                     review->seek(review->start);
                 } else if (review->seeking || review->pendingSeek)
@@ -626,6 +647,7 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         int resize = review->resize_grip(p);
         if (resize) {
+            review->skim(NoTimelineHit);
             review->userAdjusted = true;
             review->resizeEdge = resize;
             GetWindowRect(h, &review->resizeOrigin);
@@ -656,17 +678,18 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             review->drag_to(GET_X_LPARAM(l));
         } else {
             POINT point{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
-            auto hit = review->hit_timeline(point);
-            if (hit != review->hovered) {
-                review->hovered = hit;
-                review->invalidate_timeline();
-            }
-            if (hit) {
+            if (!review->resize_grip(point) && review->hit_timeline(point)) {
+                review->hover_at(point);
                 TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, h, 0};
                 TrackMouseEvent(&tracking);
-            }
+            } else
+                review->skim(NoTimelineHit);
         }
         return 0;
+    case WM_NCMOUSEMOVE:
+        if (!review->drag)
+            review->skim(NoTimelineHit);
+        break;
     case WM_LBUTTONUP:
         if (review->resizeEdge) {
             review->resizeEdge = 0;
@@ -677,18 +700,19 @@ LRESULT CALLBACK review_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             review->drag_to(GET_X_LPARAM(l));
             review->finish_drag();
             ReleaseCapture();
+            review->hover_at({GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         }
         return 0;
     case WM_CAPTURECHANGED:
         review->resizeEdge = 0;
-        if (review->drag)
+        if (review->drag) {
             review->finish_drag();
+            review->skim(NoTimelineHit);
+        }
         return 0;
     case WM_MOUSELEAVE:
-        if (review->hovered) {
-            review->hovered = NoTimelineHit;
-            review->invalidate_timeline();
-        }
+        if (!review->drag)
+            review->skim(NoTimelineHit);
         return 0;
     case WM_SETCURSOR: {
         if (reinterpret_cast<HWND>(w) != h)
@@ -846,6 +870,7 @@ void ReviewWindow::open(HWND owner, const fs::path& source, double duration) {
                 SendMessageW(tips, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
             }
         }
+        raw->thumbnails = std::make_unique<ReviewThumbnails>(window, source, duration);
         raw->layout();
         initialize_engine(*raw);
         if (!SetTimer(window, 1, 16, nullptr))
