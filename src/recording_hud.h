@@ -30,5 +30,8 @@ class RecordingHud {
     void set_audio(unsigned audio);
     void refresh();
     void close();
+    HMONITOR monitor() const {
+        return bar ? MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST) : nullptr;
+    }
 };
 } // namespace cc

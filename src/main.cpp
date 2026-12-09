@@ -12,6 +12,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 #include <dwmapi.h>
+#include <algorithm>
 #include <thread>
 #include <fstream>
 #include <cmath>
@@ -19,7 +20,18 @@
 namespace cc {
 constexpr UINT tray_msg = WM_APP + 1, finalizing_msg = WM_APP + 2, finished_msg = WM_APP + 3;
 constexpr UINT compression_progress_msg = WM_APP + 6;
-enum Action { Shot = 1, Movie, Save, Copy, OpenFolder, Login, Exit, DelayBase = 20, LimitBase = 50 };
+enum Action {
+    Shot = 1,
+    Movie,
+    Save,
+    Copy,
+    OpenFolder,
+    Login,
+    Exit,
+    DelayBase = 20,
+    LimitBase = 50,
+    AudioDeviceBase = 100
+};
 using State = TrayState;
 static std::wstring wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -56,6 +68,8 @@ class App {
     int left{}, limitMB{20};
     bool delayedVideo{}, selecting{}, modal{};
     Target pending{};
+    POINT screenshotOrigin{};
+    HMONITOR jobMonitor{};
     State state{State::Idle};
     std::unique_ptr<Result> deferred;
     TrayIcons icons;
@@ -79,11 +93,12 @@ class App {
     double duration{};
     std::unique_ptr<Surface> lastImage;
     void icon();
-    void note(const wchar_t*, const wchar_t*, ToastAction action = ToastAction::None);
+    void note(const wchar_t*, const wchar_t*, ToastAction action = ToastAction::None,
+              HMONITOR monitor = nullptr);
     void menu();
     void action(int);
     void start(bool);
-    void select(bool);
+    void select(bool, POINT origin);
     void countdown(bool, Target);
     void tick();
     void clear_timer(bool keepOutline = false);
@@ -92,7 +107,7 @@ class App {
     void launch(Target, Range, bool);
     void finish(std::unique_ptr<Result>);
     void export_review(std::unique_ptr<ReviewExport>);
-    void output(bool save);
+    void output(bool save, HMONITOR monitor = nullptr);
 };
 void App::icon() {
     tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
@@ -102,8 +117,8 @@ void App::icon() {
                          : state == State::Recording ? L"ClipCam  |  Recording  |  Ctrl+Alt+R to stop"
                                                      : L"ClipCam  |  Compressing video");
 }
-void App::note(const wchar_t* title, const wchar_t* body, ToastAction action) {
-    compressionProgress.show(window, title, body, action);
+void App::note(const wchar_t* title, const wchar_t* body, ToastAction action, HMONITOR monitor) {
+    compressionProgress.show(window, title, body, action, 12000, monitor);
 }
 void App::warn(const std::wstring& m) {
     note(L"ClipCam", m.c_str());
@@ -165,6 +180,49 @@ void App::shutdown() {
     UnregisterHotKey(window, Movie);
     Shell_NotifyIconW(NIM_DELETE, &tray);
 }
+struct AudioDeviceChoice {
+    AudioInput source;
+    std::wstring id;
+};
+static MenuItem audio_device_menu(AudioInput source, const wchar_t* label,
+                                  std::vector<AudioDeviceChoice>& choices) {
+    auto selected = load_audio_device(source);
+    auto devices = audio_devices(source);
+    std::vector<MenuItem> items;
+    auto add = [&](std::wstring name, const std::wstring& id) {
+        auto command = AudioDeviceBase + UINT(choices.size());
+        choices.push_back({source, id});
+        items.push_back({command, std::move(name), MenuIcon::None, true, id == selected});
+    };
+    auto defaultDevice =
+        std::find_if(devices.begin(), devices.end(), [](const AudioDevice& d) { return d.isDefault; });
+    std::wstring defaultLabel = L"Windows default";
+    if (defaultDevice != devices.end())
+        defaultLabel += L" (" + defaultDevice->name + L")";
+    add(std::move(defaultLabel), L"");
+    bool selectedAvailable =
+        selected.empty() || std::any_of(devices.begin(), devices.end(), [&](const AudioDevice& d) {
+            return d.id == selected;
+        });
+    if (!selectedAvailable)
+        items.push_back({0, L"Selected device unavailable", MenuIcon::None, false, true});
+    if (devices.empty())
+        items.push_back({0, L"No active devices", MenuIcon::None, false});
+    else
+        items.push_back({});
+    size_t duplicateNumber = 1;
+    for (size_t i = 0; i < devices.size(); ++i) {
+        const auto& device = devices[i];
+        bool sameAsPrevious = i > 0 && devices[i - 1].name == device.name;
+        bool sameAsNext = i + 1 < devices.size() && devices[i + 1].name == device.name;
+        duplicateNumber = sameAsPrevious ? duplicateNumber + 1 : 1;
+        auto name = device.name;
+        if (sameAsPrevious || sameAsNext)
+            name += L" (" + std::to_wstring(duplicateNumber) + L")";
+        add(std::move(name), device.id);
+    }
+    return {0, label, MenuIcon::None, true, false, std::move(items)};
+}
 void App::menu() {
     std::vector<MenuItem> sizes;
     for (int n : {8, 10, 20})
@@ -172,6 +230,7 @@ void App::menu() {
             {UINT(LimitBase + n), std::to_wstring(n) + L" MB", MenuIcon::None, true, limitMB == n});
     bool available = lastImage || !lastVideo.empty();
     bool recording = state == State::Recording;
+    std::vector<AudioDeviceChoice> audioChoices;
     std::vector<MenuItem> items{
         {Shot, L"Screenshot\tCtrl+Alt+S", MenuIcon::Screenshot, !selecting && !recording},
         {Movie, recording ? L"Stop recording\tCtrl+Alt+R" : L"Record video\tCtrl+Alt+R",
@@ -179,6 +238,9 @@ void App::menu() {
         {0, L"Countdown", MenuIcon::Timer, true, false, countdown_menu(preferences.delay, DelayBase)},
         {},
         {0, L"Video size limit", MenuIcon::Size, true, false, std::move(sizes)},
+        audio_device_menu(DesktopAudio, L"Desktop audio device", audioChoices),
+        audio_device_menu(Microphone, L"Microphone device", audioChoices),
+        {},
         {Copy, L"Copy last capture", MenuIcon::Copy, available},
         {Save, L"Save last capture…", MenuIcon::Save, available && !counter},
         {OpenFolder, L"Open capture folder", MenuIcon::Folder},
@@ -188,10 +250,14 @@ void App::menu() {
     POINT p{};
     GetCursorPos(&p);
     SetForegroundWindow(window);
-    int choice = show_menu(window, items, p, TPM_RIGHTBUTTON);
+    UINT choice = show_menu(window, items, p, TPM_RIGHTBUTTON);
     PostMessageW(window, WM_NULL, 0, 0);
-    if (choice)
-        action(choice);
+    if (choice >= AudioDeviceBase) {
+        const auto& device = audioChoices.at(choice - AudioDeviceBase);
+        save_audio_device(device.source, device.id);
+    } else if (choice) {
+        action(int(choice));
+    }
 }
 void App::action(int id) {
     if (id >= LimitBase) {
@@ -232,7 +298,7 @@ void App::action(int id) {
         break;
     }
 }
-void App::output(bool save) {
+void App::output(bool save, HMONITOR monitor) {
     if (modal || selecting || (save && counter))
         return;
     // A save dialog pumps messages. Keep the selected data alive until it closes.
@@ -243,7 +309,7 @@ void App::output(bool save) {
                 save_image(window, *lastImage);
             else {
                 copy_image(window, *lastImage);
-                note(L"Screenshot copied", L"Ready to paste.", ToastAction::SaveCapture);
+                note(L"Screenshot copied", L"Ready to paste.", ToastAction::SaveCapture, monitor);
             }
         } else if (!lastVideo.empty()) {
             auto path = lastVideo;
@@ -272,17 +338,20 @@ void App::start(bool video) {
     }
     if (video && state != State::Idle)
         return;
+    POINT origin{};
+    GetCursorPos(&origin);
     if (!video && preferences.delay) {
+        screenshotOrigin = origin;
         countdown(false, {});
         return;
     }
-    select(video);
+    select(video, origin);
 }
-void App::select(bool video) {
+void App::select(bool video, POINT origin) {
     selecting = true;
     Selection s;
     try {
-        s = select_capture(video ? Desktop::layout() : Desktop::freeze(), video, preferences,
+        s = select_capture(video ? Desktop::layout() : Desktop::freeze(), video, origin, preferences,
                            [this](const Surface& image) { copy_image(window, image); });
     } catch (...) {
         selecting = false;
@@ -302,17 +371,19 @@ void App::select(bool video) {
             launch(s.target, {}, false);
         return;
     }
+    auto area = rect(s.target.desktop);
+    auto monitor = MonitorFromRect(&area, MONITOR_DEFAULTTONEAREST);
     lastImage = std::move(s.image);
     lastVideo.clear();
     if (s.save) {
         try {
-            output(false);
+            output(false, monitor);
         } catch (const std::exception& e) {
             warn(wide(e.what()));
         }
         output(true);
     } else {
-        note(L"Screenshot copied", L"Ready to paste.", ToastAction::SaveCapture);
+        note(L"Screenshot copied", L"Ready to paste.", ToastAction::SaveCapture, monitor);
     }
 }
 void App::countdown(bool video, Target t) {
@@ -330,10 +401,8 @@ void App::countdown(bool video, Target t) {
             throw;
         }
     } else {
-        POINT p{};
-        GetCursorPos(&p);
         MONITORINFO m{sizeof(m)};
-        GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &m);
+        GetMonitorInfoW(MonitorFromPoint(screenshotOrigin, MONITOR_DEFAULTTONEAREST), &m);
         counter =
             CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"STATIC", L"",
                             WS_POPUP | WS_BORDER | SS_CENTER | SS_CENTERIMAGE, m.rcWork.right - 218,
@@ -376,10 +445,12 @@ void App::tick() {
             throw;
         }
     } else
-        select(false);
+        select(false, screenshotOrigin);
 }
 void App::close_recording_hud() {
     KillTimer(window, 3);
+    if (auto monitor = recordingHud.monitor())
+        jobMonitor = monitor;
     recordingHud.close();
 }
 void App::stop_recording() {
@@ -389,7 +460,8 @@ void App::stop_recording() {
     audioControls.set(0);
     close_recording_hud();
     state = State::Encoding;
-    compressionProgress.show(window, L"Finishing recording", L"Preparing video…", ToastAction::None, 0);
+    compressionProgress.show(window, L"Finishing recording", L"Preparing video…", ToastAction::None, 0,
+                             jobMonitor);
 }
 void App::launch(Target target, Range range, bool trim) {
     if (state != State::Idle || worker.joinable())
@@ -398,10 +470,14 @@ void App::launch(Target target, Range range, bool trim) {
     auto dir = work, from = source;
     stop = false;
     cancel = false;
+    auto area = rect(target.desktop);
+    jobMonitor = trim ? review.monitor() : MonitorFromRect(&area, MONITOR_DEFAULTTONEAREST);
     state = trim ? State::Encoding : State::Recording;
     uint64_t limit = uint64_t(limitMB) * 1000000;
     try {
         if (!trim) {
+            audioControls.desktop.deviceId = load_audio_device(DesktopAudio);
+            audioControls.mic.deviceId = load_audio_device(Microphone);
             recordingHud.show(window, target, preferences.audio);
             if (target.window && !SetTimer(window, 3, 100, nullptr))
                 throw Error("Cannot track the recording window.");
@@ -451,7 +527,8 @@ void App::finish(std::unique_ptr<Result> r) {
     if (!r->error.empty()) {
         saveAfterExport = false;
         review.status(L"Export failed");
-        warn(r->error + L" Use Open capture folder for the files.");
+        note(L"ClipCam", (r->error + L" Use Open capture folder for the files.").c_str(), ToastAction::None,
+             jobMonitor);
         if (queuedReview)
             export_review(std::move(queuedReview));
         return;
@@ -478,7 +555,7 @@ void App::finish(std::unique_ptr<Result> r) {
                             : r->missing_audio == DesktopAudio ? L"Desktop audio was unavailable."
                             : r->missing_audio ? L"Microphone and desktop audio were unavailable."
                                                : L"Ready to paste.";
-    compressionProgress.show(window, title, detail, ToastAction::ReviewVideo, 0);
+    compressionProgress.show(window, title, detail, ToastAction::ReviewVideo, 0, jobMonitor);
     review.status(L"Copied to clipboard");
     bool save = saveAfterExport;
     saveAfterExport = false;
@@ -566,7 +643,7 @@ LRESULT App::event(UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case compression_progress_msg:
         if (state == State::Encoding) {
-            compressionProgress.update(window, w != 0, int(l));
+            compressionProgress.update(window, w != 0, int(l), jobMonitor);
             auto status = std::wstring(queuedReview ? L"Export queued  ·  "
                                        : w          ? L"Analyzing  "
                                                     : L"Compressing  ") +
@@ -582,7 +659,7 @@ LRESULT App::event(UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case toast_action_msg:
         if (ToastAction(w) == ToastAction::ReviewVideo && !toastSource.empty())
-            review.open(window, toastSource, toastDuration);
+            review.open(window, toastSource, toastDuration, reinterpret_cast<HMONITOR>(l));
         else if (ToastAction(w) == ToastAction::SaveCapture)
             output(true);
         return 0;

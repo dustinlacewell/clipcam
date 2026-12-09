@@ -5,10 +5,17 @@
 #include <thread>
 
 namespace cc {
+struct AudioDevice {
+    std::wstring id, name;
+    bool isDefault{};
+};
+std::vector<AudioDevice> audio_devices(AudioInput);
+
 struct AudioSwitch {
     // Odd generations are on. A quick mute/unmute still invalidates the old stream.
     std::atomic_uint generation{};
     Handle changed{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
+    std::wstring deviceId; // Set before the recording starts. Empty uses the Windows default.
     void set(bool on);
 };
 struct AudioControls {

@@ -29,6 +29,9 @@ InkPaint read_paint(StoredPaint p, InkPaint fallback) {
 StoredPaint store_paint(const InkPaint& p) {
     return {p.color, DWORD(p.opacity), DWORD(p.enabled)};
 }
+const wchar_t* audio_device_key(AudioInput source) {
+    return source == DesktopAudio ? L"DesktopAudioDevice" : L"MicrophoneDevice";
+}
 } // namespace
 CapturePreferences load_preferences() {
     CapturePreferences p;
@@ -68,6 +71,25 @@ void save_preferences(const CapturePreferences& p) {
     if (RegSetKeyValueW(HKEY_CURRENT_USER, settings, preferencesKey, REG_BINARY, &s, sizeof(s)) !=
         ERROR_SUCCESS)
         throw Error("Cannot save capture preferences.");
+}
+std::wstring load_audio_device(AudioInput source) {
+    const auto* name = audio_device_key(source);
+    DWORD bytes{};
+    if (RegGetValueW(HKEY_CURRENT_USER, settings, name, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) !=
+        ERROR_SUCCESS)
+        return {};
+    std::wstring id(bytes / sizeof(wchar_t) + 1, L'\0');
+    bytes = DWORD(id.size() * sizeof(wchar_t));
+    if (RegGetValueW(HKEY_CURRENT_USER, settings, name, RRF_RT_REG_SZ, nullptr, id.data(), &bytes) !=
+        ERROR_SUCCESS)
+        return {};
+    id.resize(std::char_traits<wchar_t>::length(id.c_str()));
+    return id;
+}
+void save_audio_device(AudioInput source, const std::wstring& id) {
+    if (RegSetKeyValueW(HKEY_CURRENT_USER, settings, audio_device_key(source), REG_SZ, id.c_str(),
+                        DWORD((id.size() + 1) * sizeof(wchar_t))) != ERROR_SUCCESS)
+        throw Error("Cannot save the audio device.");
 }
 DWORD setting(const wchar_t* name, DWORD fallback) {
     DWORD n{}, bytes = sizeof(n);

@@ -2,6 +2,7 @@
 #include "audio.h"
 #include "media_av.h"
 #include "window_capture.h"
+#include "window_frame.h"
 #include <dxgi.h>
 #include <wrl/client.h>
 #include <fstream>
@@ -49,7 +50,20 @@ static void record_screen(Target target, const std::string& duplication, const f
             if (!IsWindow(target.window))
                 throw Error("The selected window has closed.");
             input = "hwnd=" + std::to_string(reinterpret_cast<uintptr_t>(target.window));
-        } else {
+            if (target.windowCrop.valid()) {
+                auto frame = window_frame(target.window);
+                POINT origin{};
+                RECT client{};
+                if (!frame.valid() || !ClientToScreen(target.window, &origin) ||
+                    !GetClientRect(target.window, &client))
+                    throw Error("Could not locate the selected content in the window.");
+                area = intersect(target.windowCrop.shifted(frame.l - origin.x, frame.t - origin.y),
+                                 {client.left, client.top, client.right, client.bottom});
+                if (area.width() < 2 || area.height() < 2)
+                    throw Error("The selected content is outside the window.");
+            }
+        }
+        if (!target.window || target.windowCrop.valid()) {
             options += ":offset_x=" + std::to_string(area.l) + ":offset_y=" + std::to_string(area.t) +
                        ":video_size=" + std::to_string(area.width()) + "x" + std::to_string(area.height());
         }

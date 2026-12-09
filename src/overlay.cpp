@@ -1,6 +1,7 @@
 #include "overlay.h"
 #include "toolbar.h"
 #include "capture_chrome.h"
+#include "chrome_content.h"
 #include <windowsx.h>
 #include <shellscalingapi.h>
 #include <cstdint>
@@ -11,7 +12,7 @@ class Overlay {
   public:
     Desktop desktop;
     bool video;
-    Selection run();
+    Selection run(POINT origin);
     Overlay(Desktop d, bool v, CapturePreferences& prefs, const CopyScreenshot& publish)
         : desktop(std::move(d)), video(v), preferences(prefs), copy(publish) {
         tools.delay = prefs.delay;
@@ -37,6 +38,10 @@ class Overlay {
     std::vector<Stroke> strokes;
     Box bounds{}, area{}, original{}, dockMonitor{};
     HWND target{};
+    Box windowCrop{};
+    HWND surveyedContentWindow{};
+    Box surveyedContentFrame{}, contentBounds{};
+    ULONGLONG nextContentSurvey{};
     Point anchor{};
     int handle{};
     int handleDpi{96};
@@ -71,7 +76,10 @@ class Overlay {
     void selection_changed(Box before, Box after);
     void accept(bool save);
     void set_mode(Mode);
-    void place_dock();
+    void dock_to(Box local);
+    void dock_at(Point p) {
+        dock_to({p.x, p.y, p.x + 1, p.y + 1});
+    }
     void rebuild_ink();
 };
 static Point cursor(HWND w) {
@@ -80,18 +88,22 @@ static Point cursor(HWND w) {
     ScreenToClient(w, &p);
     return {p.x, p.y};
 }
-void Overlay::place_dock() {
-    auto p = cursor(hwnd);
-    for (auto m : desktop.screens)
-        if (m.contains(p)) {
-            dockMonitor = m;
-            break;
-        }
+void Overlay::dock_to(Box local) {
+    RECT screen = rect(local.shifted(desktop.bounds.l, desktop.bounds.t));
+    MONITORINFO info{sizeof(info)};
+    if (!GetMonitorInfoW(MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST), &info))
+        return;
+    Box next{info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom};
+    next = next.shifted(-desktop.bounds.l, -desktop.bounds.t);
+    if (next == dockMonitor)
+        return;
+    dockMonitor = next;
     bar.place(dockMonitor, bottom);
+    if (!video)
+        InvalidateRect(hwnd, nullptr, FALSE);
 }
-Selection Overlay::run() {
+Selection Overlay::run(POINT origin) {
     bounds = {0, 0, desktop.bounds.width(), desktop.bounds.height()};
-    dockMonitor = bounds;
     back = std::make_unique<Surface>(bounds.r, bounds.b);
     if (!video) {
         black = std::make_unique<Surface>(1, 1);
@@ -126,7 +138,7 @@ Selection Overlay::run() {
                 throw Error("Cannot open the recording selection preview.");
         }
         bar.create(hwnd, video, tools.audio);
-        place_dock();
+        dock_at({origin.x - d.l, origin.y - d.t});
         if (tools.mode != Mode::Region)
             hover(cursor(hwnd), true);
         refresh();
@@ -366,7 +378,7 @@ void Overlay::paint() {
     EndPaint(hwnd, &ps);
 }
 void Overlay::hover(Point p, bool updateWindows) {
-    Box next{};
+    Box next{}, crop{};
     HWND window{};
     if (tools.mode == Mode::Window) {
         if (video) {
@@ -380,6 +392,19 @@ void Overlay::hover(Point p, bool updateWindows) {
             if (w.bounds.contains(p)) {
                 next = w.bounds;
                 window = w.handle;
+                auto now = GetTickCount64();
+                if (updateWindows || window != surveyedContentWindow || w.frame != surveyedContentFrame ||
+                    now >= nextContentSurvey) {
+                    contentBounds = intersect(chrome_content_bounds(window), w.frame);
+                    surveyedContentWindow = window;
+                    surveyedContentFrame = w.frame;
+                    nextContentSurvey = GetTickCount64() + 250;
+                }
+                auto pane = contentBounds.shifted(-desktop.bounds.l, -desktop.bounds.t);
+                if (pane.contains(p)) {
+                    next = intersect(pane, w.bounds);
+                    crop = contentBounds.shifted(-w.frame.l, -w.frame.t);
+                }
                 break;
             }
     } else if (tools.mode == Mode::Screen) {
@@ -389,11 +414,12 @@ void Overlay::hover(Point p, bool updateWindows) {
                 break;
             }
     }
-    if (next.l == area.l && next.r == area.r && next.t == area.t && next.b == area.b && target == window)
+    if (next == area && target == window && crop == windowCrop)
         return;
     selection_changed(area, next);
     area = next;
     target = window;
+    windowCrop = crop;
 }
 void Overlay::down(Point p) {
     bar.close_palette();
@@ -418,6 +444,8 @@ void Overlay::down(Point p) {
     if (tools.mode != Mode::Region) {
         hover(p, true);
         locked = area.valid();
+        if (locked)
+            dock_to(area);
         if (locked && !video)
             tools.tool = preferences.drawingTool;
         refresh();
@@ -429,6 +457,7 @@ void Overlay::down(Point p) {
     dragging = true;
     SetCapture(hwnd);
     if (handle == New) {
+        dock_at(p);
         redraw(area);
         scale_handles({p.x, p.y, p.x + 1, p.y + 1});
         area = {p.x, p.y, p.x, p.y};
@@ -469,8 +498,11 @@ void Overlay::motion(Point p) {
         auto next = dragged(original, anchor, p, handle, bounds);
         selection_changed(area, next);
         area = next;
-    } else if (!locked && tools.mode != Mode::Region)
-        hover(p);
+    } else if (!locked) {
+        dock_at(p);
+        if (tools.mode != Mode::Region)
+            hover(p);
+    }
 }
 void Overlay::up(Point p) {
     if (!dragging && !inking)
@@ -488,6 +520,7 @@ void Overlay::up(Point p) {
 void Overlay::lock_region() {
     locked = area.valid();
     if (locked) {
+        dock_to(area);
         scale_handles(area);
         if (!video)
             tools.tool = preferences.drawingTool;
@@ -503,6 +536,7 @@ void Overlay::set_mode(Mode mode) {
     tools.tool = Tool::Select;
     area = {};
     target = nullptr;
+    windowCrop = {};
     locked = false;
     if (mode != Mode::Region)
         hover(cursor(hwnd), true);
@@ -511,6 +545,7 @@ void Overlay::set_mode(Mode mode) {
 void Overlay::accept(bool save) {
     if (!area.valid() || !locked)
         return;
+    Box captureBounds = area.shifted(desktop.bounds.l, desktop.bounds.t);
     if (video && tools.mode == Mode::Window) {
         desktop.refresh_windows(hwnd);
         auto live = std::find_if(desktop.windows.begin(), desktop.windows.end(),
@@ -519,10 +554,15 @@ void Overlay::accept(bool save) {
             set_mode(tools.mode);
             return;
         }
-        area = live->bounds;
+        captureBounds = windowCrop.valid()
+                            ? intersect(windowCrop.shifted(live->frame.l, live->frame.t), live->frame)
+                            : live->bounds.shifted(desktop.bounds.l, desktop.bounds.t);
+        if (!captureBounds.valid()) {
+            set_mode(tools.mode);
+            return;
+        }
     }
-    result.target = {area.shifted(desktop.bounds.l, desktop.bounds.t),
-                     tools.mode == Mode::Window ? target : nullptr, tools.mode};
+    result.target = {captureBounds, target, tools.mode, windowCrop};
     if (!video) {
         auto image = crop(marked ? *marked : *desktop.image, area, {});
         if (!save) {
@@ -587,7 +627,7 @@ void Overlay::key(WPARAM w) {
     if (w == VK_TAB) {
         bottom = !bottom;
         preferences.toolbarBottom = bottom;
-        place_dock();
+        bar.place(dockMonitor, bottom);
         refresh();
         return;
     }
@@ -632,7 +672,8 @@ void Overlay::key(WPARAM w) {
     preferences.drawingTool = tools.tool;
     refresh();
 }
-Selection select_capture(Desktop d, bool video, CapturePreferences& preferences, const CopyScreenshot& copy) {
-    return Overlay(std::move(d), video, preferences, copy).run();
+Selection select_capture(Desktop d, bool video, POINT origin, CapturePreferences& preferences,
+                         const CopyScreenshot& copy) {
+    return Overlay(std::move(d), video, preferences, copy).run(origin);
 }
 } // namespace cc

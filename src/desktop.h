@@ -19,10 +19,11 @@ struct Surface {
 };
 struct WindowBox {
     HWND handle;
-    Box bounds;
+    Box bounds; // Visible portion in canvas coordinates.
+    Box frame; // Unclipped frame in physical desktop coordinates.
 };
 struct Desktop {
-    Box bounds; // physical desktop coordinates. All other boxes are canvas-local.
+    Box bounds; // Physical desktop coordinates.
     std::unique_ptr<Surface> image;
     std::vector<WindowBox> windows;
     std::vector<Box> screens;

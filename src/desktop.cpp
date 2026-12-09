@@ -1,6 +1,6 @@
 #include "desktop.h"
 #include "child_process.h"
-#include <dwmapi.h>
+#include "window_frame.h"
 
 namespace cc {
 Surface::Surface(int w, int h) : width(w), height(h) {
@@ -38,13 +38,11 @@ static BOOL CALLBACK collect_window(HWND w, LPARAM param) {
     DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
     if (cloaked)
         return TRUE;
-    RECT r{};
-    if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && !GetWindowRect(w, &r))
-        return TRUE;
     auto& d = survey.desktop;
-    Box b = local(r, d.bounds);
+    Box frame = window_frame(w);
+    Box b = intersect(frame, d.bounds).shifted(-d.bounds.l, -d.bounds.t);
     if (b.valid())
-        d.windows.push_back({w, b});
+        d.windows.push_back({w, b, frame});
     return TRUE;
 }
 static BOOL CALLBACK collect_monitor(HMONITOR, HDC, LPRECT r, LPARAM param) {

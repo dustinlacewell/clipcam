@@ -10,5 +10,6 @@ struct Selection {
     bool save{};
 };
 using CopyScreenshot = std::function<void(const Surface&)>;
-Selection select_capture(Desktop desktop, bool video, CapturePreferences&, const CopyScreenshot& copy);
+Selection select_capture(Desktop desktop, bool video, POINT origin, CapturePreferences&,
+                         const CopyScreenshot& copy);
 } // namespace cc

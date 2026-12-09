@@ -5,6 +5,10 @@ A Windows 11 tray app for capturing a region, window, or screen. ClipCam puts **
 - **Ctrl+Alt+S** takes screenshots you can annotate and copy.
 - **Ctrl+Alt+R** records video with optional mic and desktop audio. Scrub, trim, and copy clips from the preview.
 
+In **Window** mode, hover over a Chrome page to select its content, or hover over the tabs or toolbar to select the whole window.
+
+To choose where ClipCam records audio from, right-click its tray icon and open **Desktop audio device** or **Microphone device**. Use the speaker and mic buttons in the recording toolbar to turn each source on or off.
+
 Find the original recordings and compressed exports in `%LOCALAPPDATA%\ClipCam\Captures`.
 
 ## Download and run

@@ -66,7 +66,8 @@ LRESULT CALLBACK CompressionProgress::proc(HWND h, UINT message, WPARAM w, LPARA
             ReleaseCapture();
             if (pressed == released) {
                 if (released == 1)
-                    PostMessageW(toast->owner, toast_action_msg, static_cast<WPARAM>(toast->action), 0);
+                    PostMessageW(toast->owner, toast_action_msg, static_cast<WPARAM>(toast->action),
+                                 reinterpret_cast<LPARAM>(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)));
                 ShowWindow(h, SW_HIDE);
                 KillTimer(h, 1);
             }
@@ -116,31 +117,42 @@ bool CompressionProgress::create(HWND parent) {
         wc.lpszClassName = L"ClipCam.CompressionProgress";
         return RegisterClassW(&wc);
     }();
-    POINT cursor{};
-    GetCursorPos(&cursor);
-    auto monitorHandle = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO monitor{sizeof(monitor)};
-    GetMonitorInfoW(monitorHandle, &monitor);
-    UINT dpi = 96, yDpi = 96;
-    GetDpiForMonitor(monitorHandle, MDT_EFFECTIVE_DPI, &dpi, &yDpi);
-    int width = MulDiv(364, dpi, 96), height = MulDiv(112, dpi, 96), margin = MulDiv(16, dpi, 96);
     owner = parent;
     window =
         CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, MAKEINTATOM(atom), L"", WS_POPUP,
-                        monitor.rcWork.right - width - margin, monitor.rcWork.bottom - height - margin, width,
-                        height, owner, nullptr, GetModuleHandleW(nullptr), this);
+                        0, 0, 0, 0, owner, nullptr, GetModuleHandleW(nullptr), this);
     if (!window)
         return false;
-    HRGN rounded = CreateRoundRectRgn(0, 0, width + 1, height + 1, MulDiv(28, dpi, 96), MulDiv(28, dpi, 96));
-    if (rounded && !SetWindowRgn(window, rounded, FALSE))
-        DeleteObject(rounded);
     SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
     return true;
 }
+void CompressionProgress::place(HMONITOR monitorHandle) {
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!monitorHandle || !GetMonitorInfoW(monitorHandle, &monitor)) {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        monitorHandle = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfoW(monitorHandle, &monitor))
+            return;
+    }
+    UINT dpi = 96, yDpi = 96;
+    GetDpiForMonitor(monitorHandle, MDT_EFFECTIVE_DPI, &dpi, &yDpi);
+    int width = MulDiv(364, dpi, 96), height = MulDiv(112, dpi, 96), margin = MulDiv(16, dpi, 96);
+    RECT next{monitor.rcWork.right - width - margin, monitor.rcWork.bottom - height - margin,
+              monitor.rcWork.right - margin, monitor.rcWork.bottom - margin};
+    RECT current{};
+    if (GetWindowRect(window, &current) && EqualRect(&current, &next))
+        return;
+    SetWindowPos(window, nullptr, next.left, next.top, width, height, SWP_NOACTIVATE | SWP_NOZORDER);
+    HRGN rounded = CreateRoundRectRgn(0, 0, width + 1, height + 1, MulDiv(28, dpi, 96), MulDiv(28, dpi, 96));
+    if (rounded && !SetWindowRgn(window, rounded, FALSE))
+        DeleteObject(rounded);
+}
 void CompressionProgress::show(HWND parent, const std::wstring& heading, const std::wstring& detail,
-                               ToastAction nextAction, UINT timeout) {
+                               ToastAction nextAction, UINT timeout, HMONITOR monitor) {
     if (!create(parent))
         return;
+    place(monitor);
     title = heading;
     body = detail;
     action = nextAction;
@@ -154,9 +166,10 @@ void CompressionProgress::show(HWND parent, const std::wstring& heading, const s
     InvalidateRect(window, nullptr, FALSE);
     ShowWindow(window, SW_SHOWNOACTIVATE);
 }
-void CompressionProgress::update(HWND parent, bool analyzing, int value) {
+void CompressionProgress::update(HWND parent, bool analyzing, int value, HMONITOR monitor) {
     if (!create(parent))
         return;
+    place(monitor);
     title = analyzing ? L"Analyzing video" : L"Compressing video";
     body.clear();
     action = ToastAction::None;

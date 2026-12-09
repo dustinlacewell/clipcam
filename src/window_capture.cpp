@@ -35,6 +35,8 @@ bool capture_gpu(Target target, const fs::path& dir, const std::atomic_bool& sto
                 interop->CreateForWindow(target.window, guid_of<GraphicsCaptureItem>(), put_abi(item)));
             auto size = item.Size();
             region = {0, 0, size.Width, size.Height};
+            if (target.windowCrop.valid())
+                region = intersect(region, target.windowCrop);
         } else {
             RECT r{region.l, region.t, region.r, region.b};
             HMONITOR mon = MonitorFromRect(&r, MONITOR_DEFAULTTONULL);
@@ -46,6 +48,8 @@ bool capture_gpu(Target target, const fs::path& dir, const std::atomic_bool& sto
             check_hresult(interop->CreateForMonitor(mon, guid_of<GraphicsCaptureItem>(), put_abi(item)));
             region = region.shifted(-mi.rcMonitor.left, -mi.rcMonitor.top);
         }
+        if (region.width() < 2 || region.height() < 2)
+            return false;
         com_ptr<ID3D11Device> device;
         com_ptr<ID3D11DeviceContext> context;
         check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
@@ -88,13 +92,12 @@ bool capture_gpu(Target target, const fs::path& dir, const std::atomic_bool& sto
             return writer.write(tex.get(), box, stamp, 166667);
         };
         while (!stop && !cancel && (!target.window || IsWindow(target.window))) {
+            if (!started && steady_clock::now() - begin > seconds(3))
+                return false;
             WaitForSingleObject(signal->get(), 45);
             auto f = pool.TryGetNextFrame();
-            if (!f) {
-                if (!started && steady_clock::now() - begin > seconds(3))
-                    return false;
+            if (!f)
                 continue;
-            }
             auto now = steady_clock::now();
             if (!started)
                 first = now;

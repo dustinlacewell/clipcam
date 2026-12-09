@@ -802,7 +802,7 @@ LRESULT CALLBACK video_proc(HWND h, UINT message, WPARAM w, LPARAM l, UINT_PTR, 
 }
 } // namespace
 
-void ReviewWindow::open(HWND owner, const fs::path& source, double duration) {
+void ReviewWindow::open(HWND owner, const fs::path& source, double duration, HMONITOR monitorHandle) {
     if (!(duration > 0) || !std::isfinite(duration))
         throw Error("The recording has no playable duration.");
     close();
@@ -821,9 +821,12 @@ void ReviewWindow::open(HWND owner, const fs::path& source, double duration) {
     data->source = source;
     data->duration = data->end = duration;
     auto raw = data.get();
-    POINT cursor{};
-    GetCursorPos(&cursor);
-    auto monitorHandle = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!GetMonitorInfoW(monitorHandle, &monitor)) {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        monitorHandle = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    }
     UINT dpi = 96, yDpi = 96;
     GetDpiForMonitor(monitorHandle, MDT_EFFECTIVE_DPI, &dpi, &yDpi);
     auto bounds = review_bounds(monitorHandle, MulDiv(980, dpi, 96), MulDiv(720, dpi, 96));

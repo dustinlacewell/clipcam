@@ -15,11 +15,12 @@ add_library(media STATIC src/process.cpp src/media_av.cpp src/media_mux.cpp src/
   src/window_capture.cpp src/gpu_writer.cpp src/review_thumbnails.cpp)
 target_include_directories(media PUBLIC src)
 target_include_directories(media SYSTEM PRIVATE ${FFMPEG_INCLUDE_DIRS})
-target_link_libraries(media PUBLIC dxgi ole32 uuid shell32 d3d11 windowsapp mfplat mfreadwrite mfuuid)
+target_link_libraries(media PUBLIC dxgi dwmapi ole32 uuid shell32 d3d11 windowsapp mfplat mfreadwrite mfuuid)
 target_link_libraries(media PRIVATE ${FFMPEG_LIBRARIES})
 add_library(stills STATIC src/desktop.cpp src/ink.cpp src/output.cpp)
-target_link_libraries(stills PUBLIC media gdiplus dwmapi comdlg32)
+target_link_libraries(stills PUBLIC media gdiplus comdlg32)
 add_executable(ClipCam WIN32 src/main.cpp
+  src/chrome_content.cpp
   src/overlay.cpp src/toolbar.cpp src/capture_chrome.cpp src/popup_menu.cpp src/recording_hud.cpp src/compression_progress.cpp src/toast_chrome.cpp src/ink_popover.cpp src/trim.cpp src/review_timeline.cpp src/review_video.cpp src/tray_icon.cpp src/archive.cpp src/settings.cpp src/app.rc src/ClipCam.manifest)
 target_link_libraries(ClipCam PRIVATE stills msimg32 comctl32 advapi32 shcore delayimp oleaut32 shlwapi)
 if(MSVC)

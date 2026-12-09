@@ -8,6 +8,7 @@ struct Point {
 };
 struct Box {
     int l{}, t{}, r{}, b{};
+    bool operator==(const Box&) const = default;
     int width() const {
         return r - l;
     }

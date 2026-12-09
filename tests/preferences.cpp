@@ -8,6 +8,19 @@ static void check(bool ok, const char* what) {
     if (!ok)
         throw std::runtime_error(what);
 }
+static void audio_devices_round_trip() {
+    check(load_audio_device(DesktopAudio).empty() && load_audio_device(Microphone).empty(),
+          "existing installs use the Windows default devices");
+    const std::wstring desktop = L"{0.0.0.00000000}.{10101010-1111-2222-3333-444444444444}";
+    const std::wstring mic = L"{0.0.1.00000000}.{20202020-1111-2222-3333-444444444444}";
+    save_audio_device(DesktopAudio, desktop);
+    save_audio_device(Microphone, mic);
+    check(load_audio_device(DesktopAudio) == desktop && load_audio_device(Microphone) == mic,
+          "audio device IDs are stored separately");
+    save_audio_device(Microphone, L"");
+    check(load_audio_device(DesktopAudio) == desktop && load_audio_device(Microphone).empty(),
+          "resetting one device keeps the other selection");
+}
 static void round_trip() {
     CapturePreferences defaults;
     check(load_preferences() == defaults, "first-run defaults");
@@ -57,6 +70,7 @@ int main() {
     if (RegOverridePredefKey(HKEY_CURRENT_USER, key) == ERROR_SUCCESS) {
         try {
             round_trip();
+            audio_devices_round_trip();
             result = 0;
         } catch (const std::exception& e) {
             std::cerr << e.what() << "\n";

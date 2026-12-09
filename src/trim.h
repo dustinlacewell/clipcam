@@ -15,7 +15,10 @@ class ReviewWindow {
     HWND window{};
 
   public:
-    void open(HWND owner, const fs::path& source, double duration);
+    void open(HWND owner, const fs::path& source, double duration, HMONITOR monitor);
+    HMONITOR monitor() const {
+        return window ? MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) : nullptr;
+    }
     void close();
     void status(const wchar_t* text);
     bool translate(MSG& message) const;

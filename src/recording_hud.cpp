@@ -1,7 +1,7 @@
 #include "recording_hud.h"
 #include "recording_outline.h"
 #include "capture_chrome.h"
-#include <dwmapi.h>
+#include "window_frame.h"
 #include <commctrl.h>
 #include <shellscalingapi.h>
 
@@ -19,11 +19,8 @@ Box live_bounds(Target t) {
         return t.desktop;
     if (IsIconic(t.window) || !IsWindowVisible(t.window))
         return {};
-    RECT r{};
-    if (FAILED(DwmGetWindowAttribute(t.window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) &&
-        !GetWindowRect(t.window, &r))
-        return {};
-    return box(r);
+    auto frame = window_frame(t.window);
+    return t.windowCrop.valid() ? intersect(t.windowCrop.shifted(frame.l, frame.t), frame) : frame;
 }
 HMONITOR monitor_for(Box b) {
     RECT r = rect(b);

@@ -117,14 +117,12 @@ void Toolbar::place(Box m, bool atBottom) {
     const int width = video ? 366 : 362, height = video ? 48 : 93;
     UINT dpi = GetDpiForWindow(parent);
     POINT origin{};
-    if (popup) {
-        ClientToScreen(GetWindow(popup, GW_OWNER), &origin);
-        RECT screen = rect(m.shifted(origin.x, origin.y));
-        UINT xDpi{}, yDpi{};
-        if (SUCCEEDED(GetDpiForMonitor(MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI,
-                                       &xDpi, &yDpi)))
-            dpi = xDpi;
-    }
+    ClientToScreen(popup ? GetWindow(popup, GW_OWNER) : parent, &origin);
+    RECT screen = rect(m.shifted(origin.x, origin.y));
+    UINT xDpi{}, yDpi{};
+    if (SUCCEEDED(GetDpiForMonitor(MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI,
+                                   &xDpi, &yDpi)))
+        dpi = xDpi;
     scale = std::min(dpi / 96.0, (m.width() - 8.0) / width);
     auto px = [&](int n) { return int(std::lround(n * scale)); };
     int left = m.l + (m.width() - px(width)) / 2, top = bottom ? m.b - px(height + 16) : m.t + px(16);
